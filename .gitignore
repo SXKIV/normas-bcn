@@ -1,0 +1,10 @@
+# La API Key: NUNCA se sube a GitHub
+.env
+# Entorno de Python y archivos generados
+.venv/
+__pycache__/
+salida/
+datos/consumo.json
+# Caché local de normas bajadas de BCN (no se publica)
+datos/xml/
+datos/json/

@@ -1,0 +1,97 @@
+# Modelo intermedio de una norma (`norma-bcn/1`)
+
+Todas las entradas (XML de BCN, PDF de Ley Chile) se convierten a este JSON,
+y todas las salidas (PDF, HTML, .txt para RAG, módulos JS) se generan desde él.
+Así, agregar una entrada o una salida nueva no obliga a tocar las demás.
+
+Reglas generales:
+
+- Texto siempre en UTF-8, sin entidades (`ó`, no `&#243;`).
+- Cada párrafo es **un inciso o un literal completo**, ya unido en una sola línea
+  (sin los cortes a 60 caracteres del original).
+- Fechas en formato `AAAA-MM-DD`.
+- Un campo que la fuente no trae se deja como `null` o lista vacía, nunca se inventa.
+
+## Nivel superior
+
+```json
+{
+  "modelo": "norma-bcn/1",
+  "norma": { ... },
+  "encabezado": ["párrafo", "..."],
+  "partes": [ { ...Parte }, ... ],
+  "promulgacion": ["párrafo", "..."],
+  "fuente": { ... }
+}
+```
+
+### `norma`
+
+| Campo | Tipo | Ejemplo | De dónde sale (XML) |
+| --- | --- | --- | --- |
+| `id_norma` | texto | `"29438"` | atributo `normaId` de `<Norma>` |
+| `tipo` | texto | `"Ley"` | `Identificador/TiposNumeros/TipoNumero/Tipo` |
+| `numero` | texto | `"18010"` | `.../TipoNumero/Numero` |
+| `titulo` | texto | `"ESTABLECE NORMAS PARA LAS OPERACIONES..."` | `Metadatos/TituloNorma` |
+| `organismos` | lista de texto | `["MINISTERIO DE HACIENDA"]` | `Identificador/Organismos/Organismo` |
+| `materias` | lista de texto | `["OPERACIONES DE CREDITO"]` | `Metadatos/Materias/Materia` |
+| `fecha_publicacion` | fecha | `"1981-06-27"` | atributo de `Identificador` |
+| `fecha_promulgacion` | fecha | `"1981-06-23"` | atributo de `Identificador` |
+| `fecha_version` | fecha | `"2024-05-30"` | atributo `fechaVersion` de `<Norma>` |
+| `derogada` | sí/no | `false` | atributo `derogado` de `<Norma>` |
+| `url` | texto | `"https://www.bcn.cl/leychile/navegar?idNorma=29438"` | se construye con `id_norma` |
+
+### `fuente`
+
+Dice de dónde salió este JSON, para poder citarlo y reproducirlo.
+
+| Campo | Ejemplo |
+| --- | --- |
+| `tipo` | `"xml"` o `"pdf"` (o `"xml+pdf"` cuando se fusionen) |
+| `archivo` | `"datos/xml/29438.xml"` |
+| `obtenido` | `"2026-12-10"` (día de la descarga) |
+| `aviso` | `"Texto no oficial. Versión oficial y firmada en www.leychile.cl"` |
+
+## `Parte` (recursiva)
+
+Una parte es cualquier división de la norma: Libro, Título, Capítulo, Párrafo,
+Artículo, Artículo transitorio, etc. Las divisiones contienen otras partes en `partes`;
+los artículos normalmente solo tienen `parrafos`.
+
+| Campo | Tipo | Ejemplo | Notas |
+| --- | --- | --- | --- |
+| `tipo` | texto | `"articulo"` | normalizado: `libro`, `titulo`, `capitulo`, `parrafo`, `seccion`, `articulo`, `otro` |
+| `tipo_bcn` | texto | `"Artículo Transitorio"` | el valor original de `tipoParte`, tal cual |
+| `id_parte` | texto | `"8101657"` | permite enlazar a `navegar?idNorma=…&idParte=…` |
+| `nombre` | texto | `"6 bis"` | número o nombre de la parte (`NombreParte`) |
+| `rotulo` | texto | `"Artículo 6° bis"` | como se muestra en el índice y en el PDF |
+| `titulo` | texto o null | `"De las Operaciones de Crédito de Dinero"` | solo divisiones |
+| `transitorio` | sí/no | `false` | |
+| `derogado` | sí/no | `false` | |
+| `fecha_version` | fecha | `"2013-12-13"` | última modificación de esa parte |
+| `parrafos` | lista de texto | `["En las operaciones...", "..."]` | incisos ya unidos, sin el rótulo inicial |
+| `notas` | lista de Nota | | notas "NOTA n.-" de BCN (por ahora solo desde el PDF) |
+| `modificaciones` | lista de Modificación | | anotaciones al margen (por ahora solo desde el PDF) |
+| `partes` | lista de Parte | | divisiones o artículos hijos |
+
+### `Nota`
+
+```json
+{ "rotulo": "NOTA 2.-", "parrafos": ["La modificación introducida por la ley N° 18.840..."] }
+```
+
+### `Modificación`
+
+```json
+{ "texto": "Ley 20715 Art. 1 Nº 1 a) D.O. 13.12.2013",
+  "norma": "Ley 20715", "detalle": "Art. 1 Nº 1 a)", "diario_oficial": "2013-12-13" }
+```
+
+`texto` siempre va; los otros tres campos se llenan solo si se pudieron separar con seguridad.
+
+## Qué se considera «bueno» al convertir
+
+1. La cantidad de artículos coincide con la fuente (el script la imprime).
+2. No se pierde texto: las letras y números de la fuente, sin espacios, deben
+   aparecer todos en el JSON (el script lo revisa y avisa).
+3. Todo artículo tiene `rotulo` y al menos un párrafo (o está marcado `derogado`).

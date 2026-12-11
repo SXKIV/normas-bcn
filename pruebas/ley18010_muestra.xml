@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MUESTRA ARMADA A MANO para probar el parser sin conexión.
+     Imita la estructura del XML de BCN (obtxml?opt=7&idNorma=29438) con el texto
+     real de los arts. 1 a 4 y de los transitorios, copiado del PDF de Ley Chile.
+     NO es el XML oficial: para el trabajo real use  python bcn_xml.py 29438 -->
+<Norma xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://www.leychile.cl/esquemas" xsi:schemaLocation="http://www.leychile.cl/esquemas EsquemaIntercambioNorma-v1-0.xsd" normaId="29438" esTratado="no tratado" fechaVersion="2024-05-30" SchemaVersion="1.0" derogado="no derogado">
+  <Identificador fechaPromulgacion="1981-06-23" fechaPublicacion="1981-06-27">
+    <TiposNumeros>
+      <TipoNumero>
+        <Tipo>Ley</Tipo>
+        <Numero>18010</Numero>
+      </TipoNumero>
+    </TiposNumeros>
+    <Organismos>
+      <Organismo>MINISTERIO DE HACIENDA</Organismo>
+    </Organismos>
+  </Identificador>
+  <Metadatos>
+    <TituloNorma>ESTABLECE NORMAS PARA LAS OPERACIONES DE CREDITO Y OTRAS OBLIGACIONES DE DINERO QUE INDICA</TituloNorma>
+    <Materias><Materia>OPERACIONES DE CREDITO</Materia></Materias>
+    <IdentificacionFuente>Diario Oficial</IdentificacionFuente>
+    <NumeroFuente>31001</NumeroFuente>
+  </Metadatos>
+  <Encabezado fechaVersion="1989-10-10" derogado="no derogado">
+    <Texto>  LEY N&#176; 18.010
+  ESTABLECE NORMAS PARA LAS OPERACIONES DE CREDITO Y
+OTRAS OBLIGACIONES DE DINERO QUE INDICA
+ (Publicada en el Diario Oficial N&#176; 31.001, del 27 de
+junio de 1981)
+ La Junta de Gobierno de la Rep&#250;blica de Chile ha
+dado su aprobaci&#243;n al siguiente
+ PROYECTO DE LEY:</Texto>
+  </Encabezado>
+  <EstructurasFuncionales>
+    <EstructuraFuncional transitorio="no transitorio" tipoParte="T&#237;tulo" fechaVersion="1981-06-27" derogado="no derogado" idParte="8101658">
+      <Texto>       TITULO I
+       De las Operaciones de Cr&#233;dito de Dinero</Texto>
+      <Metadatos>
+        <NombreParte presente="no">I</NombreParte>
+        <TituloParte presente="si">De las Operaciones de Cr&#233;dito de Dinero</TituloParte>
+      </Metadatos>
+      <EstructurasFuncionales>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="1981-06-27" derogado="no derogado" idParte="8101657">
+          <Texto>    Art&#237;culo 1&#176;- Son operaciones de cr&#233;dito de dinero
+aqu&#233;llas por las cuales una de las partes entrega o se
+obliga a entregar una cantidad de dinero y la otra a pagarla
+en un momento distinto de aquel en que se celebra la
+convenci&#243;n.
+    Constituye tambi&#233;n operaci&#243;n de cr&#233;dito de dinero el
+descuento de documentos representativos de dinero, sea que
+lleve o no envuelta la responsabilidad del cedente.
+    Para los efectos de esta ley, se asimilan al dinero los
+documentos representativos de obligaciones de dinero
+pagaderos a la vista, a un plazo contado desde la vista o a
+un plazo determinado.
+    No se aplicar&#225;n las disposiciones de este T&#237;tulo a las
+operaciones de cr&#233;dito de dinero correspondientes a
+contratos aleatorios, arbitrajes de monedas a futuro
+pr&#233;stamo mar&#237;timo o av&#237;o minero.</Texto>
+          <Metadatos>
+            <NombreParte presente="si">1 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+          </Metadatos>
+        </EstructuraFuncional>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="2013-12-13" derogado="no derogado" idParte="8101659">
+          <Texto>    Art&#237;culo 2&#176;- En las operaciones de cr&#233;dito de dinero
+no reajustables, constituye inter&#233;s toda suma que recibe o
+tiene derecho a recibir el acreedor, a cualquier t&#237;tulo,
+por sobre el capital. Se entiende por tasa de inter&#233;s de
+una operaci&#243;n de cr&#233;dito de dinero no reajustable, la
+relaci&#243;n entre el inter&#233;s calculado en la forma definida
+en este inciso y el capital.
+    En las operaciones de cr&#233;dito de dinero reajustables,
+constituye inter&#233;s toda suma que recibe o tiene derecho a
+recibir el acreedor por sobre el capital reajustado. Se
+entiende por tasa de inter&#233;s de un cr&#233;dito reajustable, la
+relaci&#243;n entre el inter&#233;s calculado en la forma definida
+en este inciso y el capital.
+    En ning&#250;n caso, constituyen intereses las costas
+personales ni las procesales.</Texto>
+          <Metadatos>
+            <NombreParte presente="si">2 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+          </Metadatos>
+        </EstructuraFuncional>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="2013-12-13" derogado="no derogado" idParte="8101660">
+          <Texto>    Art&#237;culo 3&#176;- En las operaciones de cr&#233;dito de dinero
+en moneda nacional en que no tenga la calidad de parte
+alguna empresa bancaria, caja de compensaci&#243;n de
+asignaci&#243;n familiar, compa&#241;&#237;a de seguros o cooperativa de
+ahorro y cr&#233;dito, o cualquier otra instituci&#243;n colocadora
+de fondos por medio de operaciones de cr&#233;dito de dinero de
+manera masiva, seg&#250;n se define en el art&#237;culo 31 de esta
+ley, podr&#225; convenirse libremente cualquier forma de
+reajuste. Si se hubiere pactado alguno de los sistemas de
+reajuste autorizados por el Banco Central de Chile y &#233;ste
+se derogare o modificare, los contratos vigentes
+continuar&#225;n rigi&#233;ndose por el sistema convenido, salvo que
+las partes acuerden sustituirlo por otro.</Texto>
+          <Metadatos>
+            <NombreParte presente="si">3 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+          </Metadatos>
+        </EstructuraFuncional>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="1989-10-10" derogado="derogado" idParte="8101661">
+          <Texto>    Art&#237;culo 4&#176;- DEROGADO.-</Texto>
+          <Metadatos>
+            <NombreParte presente="si">4 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+            <FechaDerogacion>1989-10-10</FechaDerogacion>
+          </Metadatos>
+        </EstructuraFuncional>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="1981-06-27" derogado="no derogado" idParte="8101662">
+          <Texto>    Art&#237;culo 5&#186;.- No existe l&#237;mite de inter&#233;s en las
+siguientes operaciones de cr&#233;dito de dinero:
+    a) Las que se pacten con instituciones o empresas
+bancarias o financieras, extranjeras o internacionales.
+    b) Las que se pacten o expresen en moneda
+extranjera para operaciones de comercio exterior.
+    c) Las operaciones que el Banco Central de Chile
+efect&#250;e con las instituciones financieras.</Texto>
+          <Metadatos>
+            <NombreParte presente="si">5 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+          </Metadatos>
+        </EstructuraFuncional>
+      </EstructurasFuncionales>
+    </EstructuraFuncional>
+    <EstructuraFuncional transitorio="no transitorio" tipoParte="T&#237;tulo" fechaVersion="2024-05-30" derogado="no derogado" idParte="8101700">
+      <Texto>       T&#205;TULO IV
+       Del pago de cr&#233;ditos rotativos</Texto>
+      <Metadatos>
+        <NombreParte presente="no">IV</NombreParte>
+        <TituloParte presente="si">Del pago de cr&#233;ditos rotativos</TituloParte>
+      </Metadatos>
+      <EstructurasFuncionales>
+        <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" fechaVersion="2024-05-30" derogado="no derogado" idParte="8101701">
+          <Texto>    Art&#237;culo 37.- La Comisi&#243;n podr&#225; determinar, mediante
+norma de car&#225;cter general, la f&#243;rmula para el c&#225;lculo del
+monto m&#237;nimo, o las variables que se deber&#225;n considerar
+para su determinaci&#243;n, que deber&#225;n pagar peri&#243;dicamente
+los deudores de aquellas operaciones de cr&#233;dito de dinero
+que se originen en la utilizaci&#243;n de tarjetas de cr&#233;dito
+mediante una l&#237;nea de cr&#233;dito rotativa o refundida, seg&#250;n
+sea el caso, otorgadas por aquellas entidades sometidas a su
+fiscalizaci&#243;n, conforme a lo establecido en el art&#237;culo
+2&#176; de la Ley General de Bancos, pudiendo en todo caso
+establecer situaciones excepcionales en que las entidades
+podr&#225;n liberar a los deudores de la obligaci&#243;n del
+referido pago m&#237;nimo.
+    El incumplimiento de lo se&#241;alado en este art&#237;culo
+podr&#225; ser sancionado por la Comisi&#243;n respecto de las
+referidas entidades que fiscaliza, conforme a lo dispuesto
+en el decreto ley N&#176; 3.538, de 1980, que crea la Comisi&#243;n
+para el Mercado Financiero.</Texto>
+          <Metadatos>
+            <NombreParte presente="si">37 </NombreParte>
+            <TituloParte presente="no">&#160;</TituloParte>
+          </Metadatos>
+        </EstructuraFuncional>
+      </EstructurasFuncionales>
+    </EstructuraFuncional>
+    <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo Transitorio" fechaVersion="1981-06-27" derogado="no derogado" idParte="8101750">
+      <Texto>    Art&#237;culo 1&#176; transitorio.- Las obligaciones a que se
+refiere esta ley, anteriores a la fecha de su vigencia,
+se regir&#225;n por la ley aplicable a la &#233;poca en que
+fueron contra&#237;das. Para este efecto, y hasta el 31 de
+diciembre de 1982, el Banco Central de Chile continuar&#225;
+fijando el Indice Diario de Precios al Consumidor y la
+tasa de inter&#233;s para operaciones a treinta d&#237;as. A
+partir del 1&#176; de enero de 1983, las obligaciones
+reajustables seg&#250;n la variaci&#243;n del Indice de Precios
+al Consumidor se regir&#225;n por el sistema de reajuste
+establecido en el inciso primero del art&#237;culo 3&#176; de la
+presente ley.</Texto>
+      <Metadatos>
+        <NombreParte presente="si">1 </NombreParte>
+        <TituloParte presente="no">&#160;</TituloParte>
+      </Metadatos>
+    </EstructuraFuncional>
+    <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo Transitorio" fechaVersion="1981-06-27" derogado="no derogado" idParte="8101751">
+      <Texto>    Art&#237;culo 2&#176;.- Lo dispuesto en el art&#237;culo 41 bis de
+la ley sobre Impuesto a la Renta, agregado por el art&#237;culo
+29 de la presente ley, regir&#225; desde la publicaci&#243;n de
+&#233;sta, afectando tambi&#233;n a todas las obligaciones de dinero
+a que se refiere esta ley efectuadas con anterioridad a
+dicha publicaci&#243;n.</Texto>
+      <Metadatos>
+        <NombreParte presente="si">2 </NombreParte>
+        <TituloParte presente="no">&#160;</TituloParte>
+      </Metadatos>
+    </EstructuraFuncional>
+  </EstructurasFuncionales>
+  <Promulgacion fechaVersion="1989-10-11" derogado="no derogado">
+    <Texto>    Por cuanto he tenido a bien aprobar la precedente ley,
+la sanciono y la firmo en se&#241;al de promulgaci&#243;n.
+Ll&#233;vese a efecto como Ley de la Rep&#250;blica.
+    Reg&#237;strese en la Contralor&#237;a General de la Rep&#250;blica,
+publ&#237;quese en el Diario Oficial e ins&#233;rtese en la
+Recopilaci&#243;n Oficial de dicha Contralor&#237;a.
+    Santiago, veintitr&#233;s de junio de mil novecientos
+ochenta y uno.- AUGUSTO PINOCHET UGARTE, General de
+Ej&#233;rcito, Presidente de la Rep&#250;blica.- Sergio de Castro
+Spikula, Ministro de Hacienda.</Texto>
+  </Promulgacion>
+</Norma>

@@ -1,0 +1,53 @@
+# CLAUDE.md — normas-bcn
+
+> Contexto del proyecto `normas-bcn` para Claude Code. Este proyecto **no** tiene relación con
+> KURVO, KURVOZINE ni otros repos: ignora cualquier `CLAUDE.md` de carpetas superiores.
+
+## Qué es
+
+Prueba de concepto que convierte normas de Ley Chile (BCN) en PDF y HTML limpios y legibles
+(una columna, índice, Títulos destacados, artículos con rótulo en negrita, literales con sangría).
+
+```
+XML de BCN ──► bcn_xml.py ──► JSON intermedio ──► json_a_pdf.py ──► HTML ──► PDF
+                               (modelo.md)                          (estilos.css)
+```
+
+Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
+
+## Archivos clave
+
+- `modelo.md` — contrato del JSON intermedio (`norma-bcn/1`). **Fuente de verdad**: todas las
+  entradas producen este JSON y todas las salidas se generan desde él. Si cambias el JSON,
+  actualiza `modelo.md` en el mismo cambio.
+- `bcn_xml.py` — baja el XML de BCN y lo convierte al JSON. Solo librería estándar.
+- `json_a_pdf.py` — JSON → HTML → PDF (WeasyPrint, o `--motor chrome`). Opciones de diseño en
+  su "ZONA EDITABLE" al inicio.
+- `estilos.css` — todo el diseño del PDF/HTML.
+- `pruebas/ley18010_muestra.xml` — muestra armada a mano, **no** es el XML oficial.
+- `datos/xml/`, `datos/json/` — caché de normas bajadas (por id de norma). `salida/` — generados.
+
+Pendiente: `bcn_pdf.py`, que leerá el PDF de Ley Chile y entregará el mismo JSON, con notas y
+anotaciones al margen (el XML no las trae).
+
+## Reglas
+
+- **API Key:** vive solo en `.env` (`LEYCHILE_API_KEY`), que está en `.gitignore`. Nunca la
+  leas en voz alta, ni la pongas en código, commits, logs o mensajes. Plantilla: `.env.ejemplo`.
+- **Cuota BCN:** 500 consultas/24 h; la herramienta corta en 450 y lleva la cuenta en
+  `datos/consumo.json`. No hagas descargas en bucle; usa la caché y `--rehacer` solo si hace falta.
+  Para probar sin red: `python bcn_xml.py --archivo pruebas/ley18010_muestra.xml`.
+- **No inventar texto legal:** un campo que la fuente no trae queda `null` o lista vacía.
+  La revisión de `bcn_xml.py` debe decir `OK` (no se perdió texto).
+- Texto en UTF-8 sin entidades; fechas `AAAA-MM-DD`.
+- Código, comentarios, documentación y commits en **español**. Commits cortos, en imperativo.
+
+## Cómo probar
+
+```bash
+python bcn_xml.py 29438                       # Ley 18.010
+python json_a_pdf.py datos/json/29438.json    # deja salida/Ley_18010.pdf y .html
+```
+
+Después de cambiar el parser o el diseño, revisa la lista de control del README (Paso 3) y,
+si es posible, prueba también una norma larga (172986 Código Civil, 242302 Constitución).
