@@ -367,6 +367,7 @@ def convertir(ruta_xml, id_norma=None):
         "modelo": MODELO,
         "norma": norma,
         "encabezado": encabezado,
+        "notas": [],          # el XML no trae notas; las agrega bcn_pdf.py
         "partes": partes,
         "promulgacion": promulgacion,
         "fuente": {

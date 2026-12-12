@@ -1,3 +1,5 @@
 # Dependencias de normas-bcn. bcn_xml.py usa solo la librería estándar.
 # WeasyPrint convierte el HTML en PDF (json_a_pdf.py). En Windows necesita además GTK.
 weasyprint>=60
+# pdfplumber lee el PDF de Ley Chile (bcn_pdf.py).
+pdfplumber>=0.10

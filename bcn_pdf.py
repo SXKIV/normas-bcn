@@ -1,0 +1,727 @@
+# -*- coding: utf-8 -*-
+"""
+PDF de Ley Chile  ->  JSON intermedio (modelo norma-bcn/1, ver modelo.md)
+
+Qué hace:
+  1. Lee el PDF que entrega Ley Chile para una norma (botón «Descargar» / «Imprimir»,
+     con notas). El texto va en la columna principal y las anotaciones de cambios
+     («Ley 20715 Art. 1 Nº 1 a) D.O. 13.12.2013») en el margen derecho.
+  2. Lo convierte al JSON intermedio con divisiones, artículos, sus «NOTA n.-»
+     (campo `notas`) y sus anotaciones al margen (campo `modificaciones`).
+  3. Si ya existe el JSON hecho desde el XML (bcn_xml.py), le agrega las notas y
+     anotaciones del PDF a cada artículo: el texto sigue saliendo del XML.
+  4. Revisa que no se haya perdido texto y muestra un resumen.
+
+Uso (en la Terminal, desde esta carpeta):
+  python bcn_pdf.py 29438                         lee datos/pdf/29438.pdf
+  python bcn_pdf.py 29438 --archivo Ley.pdf       lee un PDF que tengas en otra parte
+  python bcn_pdf.py 29438 --solo-pdf              no toca el JSON del XML
+
+El PDF se baja a mano desde www.bcn.cl/leychile (la norma, botón de descarga en PDF,
+con notas) y se guarda como datos/pdf/<idNorma>.pdf. Leerlo no gasta consultas de la API.
+
+Resultado:
+  datos/json/<idNorma>.pdf.json   la norma leída solo desde el PDF
+  datos/json/<idNorma>.json       si existía (del XML), queda con las notas y anotaciones
+                                  del PDF y fuente "xml+pdf". Si vuelves a correr
+                                  bcn_xml.py, corre después bcn_pdf.py otra vez.
+
+Necesita pdfplumber:  pip install pdfplumber
+"""
+
+# ============================================================
+#  ZONA EDITABLE
+# ============================================================
+
+CARPETA_PDF = "datos/pdf"
+CARPETA_JSON = "datos/json"
+
+# Dónde empieza la columna de anotaciones al margen, como fracción del ancho de la
+# página (por ejemplo 0.68). None = la herramienta la busca sola (el espacio vacío
+# más ancho entre el texto y las anotaciones).
+MARGEN_DESDE = None
+
+# Líneas que se descartan en todas las páginas (pie y encabezado que agrega Ley Chile).
+LINEAS_DESCARTADAS = [
+    r"^Biblioteca del Congreso Nacional",
+    r"www\.leychile\.cl\s*-\s*documento generado",
+    r"^p[áa]gina\s+\d+\s+de\s+\d+$",
+    r"^\d+\s*/\s*\d+$",
+]
+
+# ============================================================
+#  DE AQUÍ HACIA ABAJO NO SE TOCA
+# ============================================================
+
+import argparse
+import collections
+import datetime
+import json
+import os
+import re
+import sys
+import unicodedata
+
+from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_ROTULO, URL_NORMA,
+                     huella, limpio, recorrer)
+
+try:
+    import pdfplumber
+except ImportError:  # se avisa recién al leer un PDF, para que --help funcione igual
+    pdfplumber = None
+
+RE_DESCARTE = [re.compile(r, re.I) for r in LINEAS_DESCARTADAS]
+
+# Ficha del comienzo del PDF (en Helvetica, antes del texto en Courier):
+#   Ley 18010 / título / organismo / «Publicación: 27-JUN-1981 | Promulgación: 23-JUN-1981» /
+#   «Versión: Última Versión De : 04-JUN-2025» / «Ultima Modificación: ...» / «Url Corta: ...»
+RE_CAMPO_FICHA = re.compile(r"^(?P<campo>[A-ZÁÉÍÓÚ][\wáéíóúñ ]{2,30}?)\s*:\s*(?P<valor>.*)$")
+FUENTE_TEXTO = "Courier"   # tipografía del texto de la norma
+
+# «NOTA:», «NOTA 2.-», «NOTA: 2.-», «NOTA 1:», «NOTA N° 3.-» (en mayúsculas, al inicio del párrafo)
+RE_NOTA = re.compile(r"^(?P<rotulo>NOTA(?:\s*:?\s*(?:N[°º]\s*)?\d+)?\s*(?:\.\s*-|:|\.|-|–)?)"
+                     r"(?:\s+(?P<resto>.*))?$", re.S)
+# Llamado a nota en el margen («NOTA 1.-», «VER NOTA 2.-»): marca dónde aplica la nota, no es un cambio.
+RE_LLAMADO_NOTA = re.compile(r"^(?:VER\s+)?NOTA(?:\s*:?\s*\d+)?\s*(?:\.\s*-|\.|:)?$")
+
+# Divisiones: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°», «§ 2.», «LIBRO PRIMERO»
+NUMERO_DIV = r"(?:[IVXLCDM]+|\d+\s*[°º]?|(?i:" + ORDINALES + r"|preliminar))\b\.?"
+RE_DIVISION = re.compile(
+    r"^(?P<rotulo>(?P<tipo>LIBRO|Libro|T[IÍ]TULO|T[íi]tulo|CAP[IÍ]TULO|Cap[íi]tulo|P[AÁ]RRAFO|P[áa]rrafo|"
+    r"SECCI[OÓ]N|Secci[óo]n|§)\s*" + NUMERO_DIV + r")\s*(?:[.\-–—:]+\s*)?(?P<resto>.*)$", re.S)
+RE_TRANSITORIAS = re.compile(r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b"
+                             r"|^(?:Disposici[óo]n(?:es)?|Art[íi]culos?|Normas?)\s+transitori[oa]s?\b")
+RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "otro": 1}
+TIPO_DIV = {"libro": "libro", "titulo": "titulo", "título": "titulo", "capitulo": "capitulo",
+            "capítulo": "capitulo", "parrafo": "parrafo", "párrafo": "parrafo",
+            "seccion": "seccion", "sección": "seccion", "§": "parrafo"}
+
+# Comienzo de la fórmula de promulgación, después del último artículo
+RE_PROMULGACION = re.compile(r"^(?:Y por cuanto|Por cuanto|Habi[ée]ndose cumplido|Reg[íi]strese|"
+                             r"T[óo]mese raz[óo]n|An[óo]tese|Comun[íi]quese|Publ[íi]quese|Lo que transcribo)"
+                             # firmas de la Junta de Gobierno: «JOSE T. MERINO CASTRO, Almirante, ...»
+                             r"|^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ. ]{8,},\s+[A-ZÁÉÍÓÚ][a-záéíóúñ]")
+
+# Anotación al margen: «Ley 20715 / Art. 1 Nº 1 a) / D.O. 13.12.2013»
+RE_DIARIO = re.compile(r"\bD\.\s?O\.\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
+RE_NORMA_MOD = re.compile(
+    r"^(?:LEY|Ley|DL|D\.L\.|DFL|D\.F\.L\.|DTO|Dto\.|DS|D\.S\.|Decreto|DECRETO|"
+    r"Resoluci[óo]n|RESOLUCI[OÓ]N|Auto Acordado|AUTO ACORDADO)\b")
+
+MESES = {m: i + 1 for i, m in enumerate(
+    "ene feb mar abr may jun jul ago sep oct nov dic".split())}
+
+
+# ---------- utilidades ----------
+
+def plano(s):
+    """Sin tildes ni mayúsculas, para comparar."""
+    return unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().lower()
+
+
+def fecha_iso(texto):
+    """«27-06-1981», «27.06.1981» o «27-JUN-1981» -> «1981-06-27» (o None si no se entiende)."""
+    texto = (texto or "").strip()
+    m = re.match(r"^(\d{1,2})[-./](\d{1,2})[-./](\d{4})", texto)
+    if m:
+        d, mes, a = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.match(r"^(\d{1,2})[-./ ]([A-Za-z]{3})[A-Za-z]*[-./ ](\d{4})", texto)
+        if not m or plano(m.group(2)) not in MESES:
+            return None
+        d, mes, a = int(m.group(1)), MESES[plano(m.group(2))], int(m.group(3))
+    try:
+        return datetime.date(a, mes, d).isoformat()
+    except ValueError:
+        return None
+
+
+def unir_lineas(lineas):
+    """Une las líneas de un párrafo; repara palabras cortadas con guion al final de línea."""
+    unido = ""
+    for t in lineas:
+        t = t.strip()
+        if unido.endswith("-") and len(unido) > 1 and unido[-2].isalpha() and t[:1].islower():
+            unido = unido[:-1] + t
+        else:
+            unido = (unido + " " + t).strip()
+    return limpio(unido)
+
+
+# ---------- lectura del PDF: palabras -> líneas, separando el margen ----------
+
+class Linea:
+    __slots__ = ("pagina", "x0", "x1", "top", "bottom", "texto", "alto")
+
+    def __init__(self, pagina, palabras):
+        palabras = sorted(palabras, key=lambda w: w["x0"])
+        self.pagina = pagina
+        self.x0 = palabras[0]["x0"]
+        self.x1 = max(w["x1"] for w in palabras)
+        self.top = min(w["top"] for w in palabras)
+        self.bottom = max(w["bottom"] for w in palabras)
+        self.alto = self.bottom - self.top
+        self.texto = limpio(" ".join(w["text"] for w in palabras))
+
+
+def agrupar_lineas(pagina, palabras):
+    """Junta palabras con casi el mismo alto en una línea."""
+    lineas, actual, ref = [], [], None
+    for w in sorted(palabras, key=lambda w: (round(w["top"]), w["x0"])):
+        if actual and abs(w["top"] - ref) > max(2.0, (w["bottom"] - w["top"]) * 0.45):
+            lineas.append(Linea(pagina, actual))
+            actual = []
+        if not actual:
+            ref = w["top"]
+        actual.append(w)
+    if actual:
+        lineas.append(Linea(pagina, actual))
+    return sorted(lineas, key=lambda l: (l.top, l.x0))
+
+
+def buscar_margen(paginas):
+    """Busca la x donde empieza la columna de anotaciones: el tramo vertical vacío más
+    ancho a la derecha del centro de la página (sumando todas las páginas)."""
+    ancho = max(p["ancho"] for p in paginas)
+    if MARGEN_DESDE:
+        return ancho * MARGEN_DESDE
+    paso = 2.0
+    n = int(ancho / paso) + 1
+    cubierto = [0] * n
+    total = 0
+    for p in paginas:
+        for w in p["palabras"]:
+            total += 1
+            for i in range(int(w["x0"] / paso), min(n, int(w["x1"] / paso) + 1)):
+                cubierto[i] += 1
+    tolerancia = max(1, total // 500)   # unas pocas palabras sueltas no tapan el hueco
+    mejor, inicio = (0, None), None
+    desde, hasta = int(n * 0.45), int(n * 0.97)
+    for i in range(desde, hasta + 1):
+        vacio = i < hasta and cubierto[i] <= tolerancia
+        if vacio and inicio is None:
+            inicio = i
+        elif not vacio and inicio is not None:
+            if i - inicio > mejor[0] and i < hasta:  # debe haber texto a la derecha del hueco
+                mejor = (i - inicio, (inicio + i) / 2 * paso)
+            inicio = None
+    if mejor[1] is None or mejor[0] * paso < 8:
+        return None   # no hay columna de margen (PDF sin anotaciones)
+    return mejor[1]
+
+
+def leer_ficha(lineas):
+    """Ficha de la página 1: primera línea «Ley 18010», luego título y organismo (separados por
+    un espacio mayor), luego líneas «Campo: valor» (varias por línea, separadas por «|»)."""
+    ficha = {"tipo_numero": None, "titulo": None, "organismos": []}
+    if not lineas:
+        return ficha
+    ficha["tipo_numero"] = lineas[0].texto
+    resto = lineas[1:]
+    k = next((i for i, l in enumerate(resto) if RE_CAMPO_FICHA.match(l.texto.split("|")[0].strip())), len(resto))
+    bloques, actual = [], []
+    for i, l in enumerate(resto[:k]):
+        if actual and l.top - resto[i - 1].bottom > l.alto * 0.6:
+            bloques.append(actual)
+            actual = []
+        actual.append(l.texto)
+    if actual:
+        bloques.append(actual)
+    if bloques:
+        ficha["titulo"] = limpio(" ".join(bloques[0]))
+    if len(bloques) > 1:
+        ficha["organismos"] = [limpio(t) for b in bloques[1:] for t in b]
+    for l in resto[k:]:
+        for trozo in l.texto.split("|"):
+            m = RE_CAMPO_FICHA.match(trozo.strip())
+            if m:
+                ficha[plano(m.group("campo")).strip()] = m.group("valor").strip()
+    return ficha
+
+
+def leer_pdf(ruta):
+    if pdfplumber is None:
+        raise SystemExit("Falta pdfplumber. Instálalo con:  pip install pdfplumber")
+    paginas = []
+    with pdfplumber.open(ruta) as pdf:
+        titulo_pdf = limpio((pdf.metadata or {}).get("Title") or "")
+        for i, pag in enumerate(pdf.pages, 1):
+            palabras = pag.extract_words(keep_blank_chars=False, use_text_flow=False, extra_attrs=["fontname"])
+            paginas.append({"numero": i, "ancho": pag.width, "alto": pag.height, "palabras": palabras})
+
+    # 1) Quitar pie y encabezado de página: las líneas de LINEAS_DESCARTADAS y las que se
+    #    repiten iguales arriba o abajo en la mayoría de las páginas («Ley 18010»).
+    lineas_pag = {p["numero"]: agrupar_lineas(p["numero"], p["palabras"]) for p in paginas}
+    repetidas = collections.Counter()
+    for p in paginas:
+        for l in lineas_pag[p["numero"]]:
+            if l.top < 50 or l.bottom > p["alto"] - 50:
+                repetidas[l.texto] += 1
+    repetidas = {t for t, n in repetidas.items() if len(paginas) >= 2 and n > len(paginas) / 2}
+    if titulo_pdf:
+        repetidas.add(titulo_pdf)   # «Ley 18010», arriba a la derecha de cada página
+    for p in paginas:
+        quitar = set()
+        for l in lineas_pag[p["numero"]]:
+            borde = l.top < 50 or l.bottom > p["alto"] - 50
+            if any(r.search(l.texto) for r in RE_DESCARTE) or (borde and l.texto in repetidas):
+                quitar.update(id(w) for w in p["palabras"]
+                              if l.top - 1 <= w["top"] <= l.bottom and l.x0 - 1 <= w["x0"] <= l.x1)
+        p["palabras"] = [w for w in p["palabras"] if id(w) not in quitar]
+
+    # 2) Ficha del inicio (página 1): lo que está antes de la primera palabra en Courier
+    ficha_lineas = []
+    if paginas:
+        p = paginas[0]
+        tops = [w["top"] for w in p["palabras"] if FUENTE_TEXTO.lower() in (w.get("fontname") or "").lower()]
+        if tops:
+            corte = min(tops) - 1
+            ficha_palabras = [w for w in p["palabras"] if w["top"] < corte]
+            p["palabras"] = [w for w in p["palabras"] if w["top"] >= corte]
+            ficha_lineas = agrupar_lineas(1, ficha_palabras)
+    ficha = leer_ficha(ficha_lineas)
+
+    # 3) Separar columna principal y margen
+    limite = buscar_margen(paginas)
+    texto, margen = [], []
+    for p in paginas:
+        izq = [w for w in p["palabras"] if limite is None or w["x0"] < limite]
+        der = [w for w in p["palabras"] if limite is not None and w["x0"] >= limite]
+        texto.extend(agrupar_lineas(p["numero"], izq))
+        margen.extend(agrupar_lineas(p["numero"], der))
+    return ficha, texto, margen, limite
+
+
+# ---------- columna principal: líneas -> párrafos ----------
+
+def armar_parrafos(lineas):
+    """Un párrafo nuevo empieza con sangría o después de un espacio vertical mayor
+    que el normal. Cada párrafo guarda sus líneas para ubicar las anotaciones."""
+    por_pagina = collections.defaultdict(list)
+    for l in lineas:
+        por_pagina[l.pagina].append(l)
+    izquierda, interlinea = {}, {}
+    for pag, ls in por_pagina.items():
+        xs = sorted(l.x0 for l in ls)
+        izquierda[pag] = collections.Counter(round(x) for x in xs).most_common(1)[0][0]
+        saltos = [b.top - a.top for a, b in zip(ls, ls[1:]) if b.top > a.top]
+        interlinea[pag] = sorted(saltos)[len(saltos) // 2] if saltos else 12
+    parrafos, actual, anterior = [], [], None
+    for l in lineas:
+        sangria = l.x0 - izquierda[l.pagina] > 3
+        separado = (anterior is not None and anterior.pagina == l.pagina
+                    and l.top - anterior.top > interlinea[l.pagina] * 1.45)
+        # «NOTA: 2.-» puede venir sin sangría: siempre abre párrafo, y lo que sigue también
+        nota = RE_LLAMADO_NOTA.match(l.texto) and not l.texto.startswith("VER")
+        tras_nota = anterior is not None and RE_LLAMADO_NOTA.match(anterior.texto)
+        if actual and (sangria or separado or nota or tras_nota):
+            parrafos.append(actual)
+            actual = []
+        actual.append(l)
+        anterior = l
+    if actual:
+        parrafos.append(actual)
+    return [{"texto": unir_lineas([l.texto for l in ls]), "lineas": ls} for ls in parrafos]
+
+
+def nueva_parte(tipo, rotulo, titulo=None, transitorio=False, tipo_bcn=None):
+    return {"tipo": tipo, "tipo_bcn": tipo_bcn, "id_parte": None, "nombre": None,
+            "rotulo": rotulo, "titulo": titulo, "transitorio": transitorio, "derogado": False,
+            "fecha_version": None, "parrafos": [], "notas": [], "modificaciones": [], "partes": []}
+
+
+def nombre_de_rotulo(rotulo):
+    m = re.match(r"^(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+(.*)$", rotulo)
+    return limpio(m.group(1).replace("transitorio", "")) if m else None
+
+
+ENCABEZADO = {"notas": [], "modificaciones": []}   # marca de las líneas del encabezado
+
+
+def estructurar(parrafos):
+    """Recorre los párrafos y arma encabezado, partes (divisiones y artículos con sus
+    notas) y promulgación. Devuelve también a qué parte pertenece cada línea."""
+    encabezado, promulgacion, raiz = [], [], []
+    pila = []            # divisiones abiertas: [(rango, parte)]
+    articulo = None      # artículo en curso
+    nota = None          # nota en curso
+    transitorios = False
+    en_promulgacion = False
+    esperando_titulo = None
+    dueno = {}           # id(Linea) -> parte (o None si es encabezado/promulgación)
+    notas_encabezado = []
+
+    def agregar(parte):
+        (pila[-1][1]["partes"] if pila else raiz).append(parte)
+
+    for par in parrafos:
+        t = par["texto"]
+        es_art = RE_ROTULO.match(t)
+        es_div = RE_DIVISION.match(t) if len(t) < 250 else None
+        es_trans = RE_TRANSITORIAS.match(t) if len(t) < 120 else None
+        es_nota = RE_NOTA.match(t)
+        actual = None
+
+        if en_promulgacion:
+            promulgacion.append(t)
+        elif es_nota and (articulo or pila):
+            nota = {"rotulo": limpio(es_nota.group("rotulo")), "parrafos": []}
+            if es_nota.group("resto"):
+                nota["parrafos"].append(limpio(es_nota.group("resto")))
+            actual = articulo or pila[-1][1]
+            actual["notas"].append(nota)
+            esperando_titulo = None
+        elif es_nota:
+            # nota del encabezado (antes de la primera división o artículo)
+            nota = {"rotulo": limpio(es_nota.group("rotulo")), "parrafos": []}
+            if es_nota.group("resto"):
+                nota["parrafos"].append(limpio(es_nota.group("resto")))
+            notas_encabezado.append(nota)
+            actual = ENCABEZADO
+        elif es_trans and not es_art:
+            transitorios = True
+            div = nueva_parte("otro", t, transitorio=True, tipo_bcn=t)
+            pila = [(RANGO["otro"], div)]
+            raiz.append(div)
+            articulo = nota = esperando_titulo = None
+            actual = div
+        elif es_div and not es_art:
+            tipo = TIPO_DIV.get(plano(es_div.group("tipo")), "otro")
+            div = nueva_parte(tipo, limpio(es_div.group("rotulo")), limpio(es_div.group("resto")) or None,
+                              transitorio=transitorios, tipo_bcn=es_div.group("tipo"))
+            div["nombre"] = limpio(es_div.group("rotulo")[len(es_div.group("tipo")):]) or None
+            rango = RANGO[tipo]
+            while pila and pila[-1][0] >= rango and pila[-1][1]["tipo"] != "otro":
+                pila.pop()
+            agregar(div)
+            pila.append((rango, div))
+            articulo = nota = None
+            esperando_titulo = div if not div["titulo"] else None
+            actual = div
+        elif es_art:
+            rotulo = limpio(es_art.group("rotulo"))
+            trans = transitorios or "transitorio" in rotulo.lower()
+            articulo = nueva_parte("articulo", rotulo, transitorio=trans,
+                                   tipo_bcn="Artículo Transitorio" if trans else "Artículo")
+            articulo["nombre"] = nombre_de_rotulo(rotulo)
+            resto = limpio(es_art.group("resto"))
+            if resto:
+                articulo["parrafos"].append(resto)
+            agregar(articulo)
+            nota = esperando_titulo = None
+            actual = articulo
+        elif esperando_titulo is not None and len(t) < 200:
+            esperando_titulo["titulo"] = t
+            actual = esperando_titulo
+            esperando_titulo = None
+        elif nota is not None:
+            nota["parrafos"].append(t)
+            actual = articulo or (pila[-1][1] if pila else ENCABEZADO)
+        elif articulo is not None and RE_PROMULGACION.match(t):
+            en_promulgacion = True
+            promulgacion.append(t)
+        elif articulo is not None:
+            articulo["parrafos"].append(t)
+            actual = articulo
+        elif pila:
+            pila[-1][1]["parrafos"].append(t)
+            actual = pila[-1][1]
+        else:
+            encabezado.append(t)
+            actual = ENCABEZADO
+        for l in par["lineas"]:
+            dueno[id(l)] = actual
+
+    # Artículos derogados: «Derogado.» / «DEROGADO» como único texto
+    quitados = []        # ese texto no queda en el JSON; se guarda para la revisión
+    for p in recorrer(raiz):
+        if p["tipo"] == "articulo" and len(p["parrafos"]) == 1 and \
+                re.fullmatch(r"DEROGADO[.\-\s]*", p["parrafos"][0], re.I):
+            p["derogado"] = True
+            quitados.append(p["parrafos"][0])
+            p["parrafos"] = []
+    return encabezado, notas_encabezado, raiz, promulgacion, dueno, quitados
+
+
+# ---------- margen: líneas -> anotaciones ----------
+
+def armar_anotaciones(margen):
+    """Junta las líneas del margen en anotaciones. Una anotación termina en la línea
+    con «D.O. dd.mm.aaaa», antes de una línea de norma («Ley 20715») o en un salto vertical
+    grande. Si queda cortada por el cambio de página, sigue en la página siguiente."""
+    anotaciones, actual, anterior = [], [], None
+    llamados = []
+
+    def cerrar():
+        if actual:
+            anotaciones.append(actual[:])
+            actual.clear()
+
+    for l in margen:
+        if anterior is not None and (l.pagina != anterior.pagina or l.top - anterior.bottom > anterior.alto * 1.6):
+            # una anotación sin «D.O.» que quedó cortada (por espacio o por cambio de página)
+            # sigue en la próxima línea del margen, salvo que esa empiece otra anotación
+            incompleta = actual and RE_NORMA_MOD.match(actual[0].texto) and \
+                not any(RE_DIARIO.search(x.texto) for x in actual)
+            if not (incompleta and not RE_NORMA_MOD.match(l.texto) and not RE_LLAMADO_NOTA.match(l.texto)):
+                cerrar()
+        if RE_LLAMADO_NOTA.match(l.texto):
+            cerrar()
+            llamados.append(l)
+        elif RE_NORMA_MOD.match(l.texto) and actual and not RE_NORMA_MOD.match(actual[-1].texto):
+            # «LEY 18840 / ART SEGUNDO / VII, a)» sin D.O., seguida de «Ley 20715 / ...»
+            cerrar()
+            actual.append(l)
+        else:
+            actual.append(l)
+            if RE_DIARIO.search(l.texto):
+                cerrar()
+        anterior = l
+    cerrar()
+    salida = []
+    for ls in anotaciones:
+        texto = limpio(" ".join(l.texto for l in ls))
+        mod = {"texto": texto, "norma": None, "detalle": None, "diario_oficial": None}
+        m = RE_DIARIO.search(texto)
+        if m:
+            try:
+                mod["diario_oficial"] = datetime.date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
+            except ValueError:
+                pass
+        # norma y detalle solo si la primera línea es la norma y hay al menos una de detalle;
+        # la de D.O., si está, va al final
+        hasta = len(ls) - 1 if (m and RE_DIARIO.match(ls[-1].texto)) else len(ls)
+        if (m is None or hasta == len(ls) - 1) and hasta >= 2 and RE_NORMA_MOD.match(ls[0].texto) \
+                and not any(RE_DIARIO.search(l.texto) for l in ls[:hasta]):
+            mod["norma"] = ls[0].texto
+            mod["detalle"] = limpio(" ".join(l.texto for l in ls[1:hasta]))
+        salida.append((ls[0], mod))
+    return salida, llamados
+
+
+def ubicar(linea_margen, texto_por_pagina):
+    """La línea de la columna principal a la altura de la anotación (o la anterior más cercana)."""
+    candidatas = texto_por_pagina.get(linea_margen.pagina, [])
+    mejor = None
+    for l in candidatas:
+        if l.top <= linea_margen.top + max(2.0, l.alto * 0.5):
+            mejor = l
+        else:
+            break
+    return mejor or (candidatas[0] if candidatas else None)
+
+
+# ---------- conversión completa ----------
+
+def convertir(ruta_pdf, id_norma=None):
+    ficha, texto, margen, limite = leer_pdf(ruta_pdf)
+    parrafos = armar_parrafos(texto)
+    encabezado, notas_encabezado, partes, promulgacion, dueno, quitados = estructurar(parrafos)
+
+    texto_por_pagina = collections.defaultdict(list)
+    for l in texto:
+        texto_por_pagina[l.pagina].append(l)
+    anotaciones, llamados = armar_anotaciones(margen)
+    # Cada anotación va con la línea de texto que está a la altura de su primera línea. Con el
+    # PDF real de la Ley 18.010 esto acierta también cuando Ley Chile apila varias seguidas.
+    sin_lugar = []
+    for primera, mod in anotaciones:
+        l = ubicar(primera, texto_por_pagina)
+        parte = dueno.get(id(l)) if l is not None else None
+        if parte is None or parte is ENCABEZADO:
+            sin_lugar.append(mod)
+        else:
+            parte["modificaciones"].append(mod)
+
+    tipo_num = ficha["tipo_numero"] or ""
+    m = re.match(r"^(.*?)\s+([\d.\-]+[A-Z]?)$", tipo_num)
+    mv = re.search(r"De\s*:\s*(\S+)", ficha.get("version") or "")
+    norma = {
+        "id_norma": id_norma,
+        "tipo": m.group(1) if m else (tipo_num or None),
+        "numero": m.group(2) if m else None,
+        "titulo": ficha["titulo"],
+        "organismos": ficha["organismos"],
+        "materias": [],
+        "fecha_publicacion": fecha_iso(ficha.get("publicacion")),
+        "fecha_promulgacion": fecha_iso(ficha.get("promulgacion")),
+        "fecha_version": fecha_iso(mv.group(1)) if mv else None,
+        "derogada": "derog" in plano(ficha.get("version")),
+        "url": URL_NORMA.format(id=id_norma) if id_norma else None,
+    }
+    datos = {
+        "modelo": MODELO,
+        "norma": norma,
+        "encabezado": encabezado,
+        "notas": notas_encabezado,
+        "partes": partes,
+        "promulgacion": promulgacion,
+        "fuente": {
+            "cita": FUENTE_CITA,
+            "tipo": "pdf",
+            "archivo": ruta_pdf.replace(os.sep, "/"),
+            "obtenido": datetime.date.fromtimestamp(os.path.getmtime(ruta_pdf)).isoformat(),
+            "aviso": AVISO,
+        },
+    }
+    informe = {
+        "limite_margen": limite,
+        "h_texto_in": huella(l.texto for l in texto),
+        "h_texto_out": huella(list(textos_de_salida(datos)) + quitados),
+        "h_margen_in": huella(l.texto for l in margen),
+        "h_margen_out": huella([mod["texto"] for _, mod in anotaciones] + [l.texto for l in llamados]),
+        "sin_lugar": sin_lugar,
+        "llamados": len(llamados),
+    }
+    return datos, informe
+
+
+def textos_de_salida(datos):
+    yield from datos["encabezado"]
+    for n in datos["notas"]:
+        yield n["rotulo"]
+        yield from n["parrafos"]
+    yield from datos["promulgacion"]
+    for p in recorrer(datos["partes"]):
+        yield p["rotulo"] or ""
+        if p["titulo"]:
+            yield p["titulo"]
+        yield from p["parrafos"]
+        for n in p["notas"]:
+            yield n["rotulo"]
+            yield from n["parrafos"]
+
+
+# ---------- fusión con el JSON del XML ----------
+
+def clave(p):
+    """«Artículo 6° bis» -> «6 bis»; «Art. 1.º» -> «1»; «ARTICULO UNICO» -> «unico»."""
+    r = plano(p.get("rotulo") or "")
+    r = re.sub(r"^(articulo|art\.)\s*", "", r)
+    r = r.replace("transitorio", "")
+    r = re.sub(r"[°º.\-–—:]", " ", r)
+    return " ".join(r.split())
+
+
+def fusionar(xml, pdf):
+    """Copia notas y modificaciones del PDF a los artículos y divisiones del JSON del XML.
+    Empareja por rótulo (y por si es transitorio), en orden. Devuelve lo que no calzó."""
+    def indice(datos):
+        idx = collections.defaultdict(list)
+        for p in recorrer(datos["partes"]):
+            grupo = "articulo" if p["tipo"] == "articulo" else "division"
+            idx[(grupo, clave(p), p["transitorio"])].append(p)
+        return idx
+    destino = indice(xml)
+    for lista in destino.values():
+        for p in lista:
+            p["notas"], p["modificaciones"] = [], []
+    usados = collections.Counter()
+    sin_par = []
+    for p in recorrer(pdf["partes"]):
+        if not p["notas"] and not p["modificaciones"]:
+            continue
+        grupo = "articulo" if p["tipo"] == "articulo" else "division"
+        k = (grupo, clave(p), p["transitorio"])
+        candidatos = destino.get(k, [])
+        if not candidatos:
+            # el PDF y el XML pueden no coincidir en qué es transitorio: probar el otro
+            otro = destino.get((grupo, clave(p), not p["transitorio"]), [])
+            if len(otro) == 1:
+                candidatos, k = otro, (grupo, clave(p), not p["transitorio"])
+        if usados[k] < len(candidatos):
+            par = candidatos[usados[k]]
+            usados[k] += 1
+            par["notas"] = p["notas"]
+            par["modificaciones"] = p["modificaciones"]
+        else:
+            sin_par.append(p["rotulo"])
+    xml["notas"] = pdf["notas"]
+    xml["fuente"]["tipo"] = "xml+pdf"
+    xml["fuente"]["archivo_pdf"] = pdf["fuente"]["archivo"]
+    return sin_par
+
+
+# ---------- revisión ----------
+
+def revisar(datos, inf):
+    todas = list(recorrer(datos["partes"]))
+    arts = [p for p in todas if p["tipo"] == "articulo"]
+    perm = [p for p in arts if not p["transitorio"]]
+    trans = [p for p in arts if p["transitorio"]]
+    der = [p for p in arts if p["derogado"]]
+    divs = [p for p in todas if p["tipo"] != "articulo"]
+    n_notas = sum(len(p["notas"]) for p in todas) + len(datos["notas"])
+    n_mods = sum(len(p["modificaciones"]) for p in todas)
+    n = datos["norma"]
+    print()
+    print("%s %s — %s  (desde el PDF)" % (n["tipo"], n["numero"], (n["titulo"] or "")[:60]))
+    print("  versión: %s" % n["fecha_version"])
+    print("  divisiones: %d   artículos: %d permanentes + %d transitorios   derogados: %d"
+          % (len(divs), len(perm), len(trans), len(der)))
+    print("  notas: %d   anotaciones al margen: %d   llamados a nota en el margen: %d"
+          % (n_notas, n_mods, inf["llamados"]))
+    if inf["limite_margen"] is None:
+        print("  · No encontré columna de anotaciones al margen")
+    problemas = 0
+    for p in arts:
+        if not p["parrafos"] and not p["derogado"]:
+            print("  ! %s no tiene texto" % p["rotulo"]); problemas += 1
+    for mod in inf["sin_lugar"]:
+        print("  ! Anotación al margen en el encabezado (no tiene dónde ir): %s" % mod["texto"]); problemas += 1
+    for nombre, a, b in (("texto", "h_texto_in", "h_texto_out"), ("margen", "h_margen_in", "h_margen_out")):
+        falta = inf[a] - inf[b]
+        if falta:
+            print("  ! Se perdieron %d caracteres del %s: %s"
+                  % (sum(falta.values()), nombre, dict(falta.most_common(10))))
+            problemas += 1
+    print("  revisión: %s" % ("OK" if not problemas else "%d problema(s), ver arriba" % problemas))
+    return problemas
+
+
+def guardar(datos, ruta):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=2)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="PDF de Ley Chile -> JSON intermedio (notas y anotaciones al margen)")
+    ap.add_argument("id_norma", nargs="?", help="idNorma de Ley Chile (ej.: 29438); lee datos/pdf/<id>.pdf")
+    ap.add_argument("--archivo", help="usar un PDF que está en otra parte")
+    ap.add_argument("--solo-pdf", action="store_true", help="no agregar las notas al JSON del XML")
+    a = ap.parse_args()
+    if not a.id_norma and not a.archivo:
+        ap.error("indica un idNorma o --archivo")
+    ruta = a.archivo or os.path.join(CARPETA_PDF, "%s.pdf" % a.id_norma)
+    if not os.path.exists(ruta):
+        raise SystemExit(
+            "No encuentro %s.\nBaja el PDF de la norma desde %s (botón de descarga en PDF,\n"
+            "con notas) y guárdalo con ese nombre." % (ruta, URL_NORMA.format(id=a.id_norma)))
+    if not a.id_norma:
+        ap.error("el PDF no trae el idNorma: indícalo (python bcn_pdf.py 29438 --archivo ...)")
+    datos, inf = convertir(ruta, a.id_norma)
+    id_norma = a.id_norma
+    problemas = revisar(datos, inf)
+    destino = os.path.join(CARPETA_JSON, "%s.pdf.json" % id_norma)
+    guardar(datos, destino)
+    print("  guardado en", destino)
+
+    ruta_xml = os.path.join(CARPETA_JSON, "%s.json" % id_norma)
+    if not a.solo_pdf and os.path.exists(ruta_xml):
+        with open(ruta_xml, encoding="utf-8") as f:
+            xml = json.load(f)
+        if xml.get("fuente", {}).get("tipo") not in ("xml", "xml+pdf"):
+            print("  · %s no viene del XML: no lo toco" % ruta_xml)
+        else:
+            sin_par = fusionar(xml, datos)
+            guardar(xml, ruta_xml)
+            print("  notas y anotaciones agregadas a", ruta_xml)
+            for r in sin_par:
+                print("  ! %s (del PDF) no calzó con ninguna parte del XML" % r)
+            problemas += len(sin_par)
+    sys.exit(1 if problemas else 0)
+
+
+if __name__ == "__main__":
+    main()

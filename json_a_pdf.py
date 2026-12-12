@@ -132,6 +132,11 @@ def html_parrafo(texto, rotulo=None):
     return "<p%s>%s%s</p>" % (clase, inicio, e(texto))
 
 
+def html_nota(nota):
+    return ('<aside class="nota"><b>%s</b> %s</aside>'
+            % (e(nota.get("rotulo") or "Nota"), " ".join(e(x) for x in nota.get("parrafos", []))))
+
+
 def html_articulo(p, i):
     a = ancla(p, i)
     marca = e(p["rotulo"])
@@ -145,8 +150,7 @@ def html_articulo(p, i):
         if not p["parrafos"]:
             out.append('<p><b class="rotulo">%s.</b></p>' % e(p["rotulo"]))
     for nota in p.get("notas") or []:
-        out.append('<aside class="nota"><b>%s</b> %s</aside>'
-                   % (e(nota.get("rotulo") or "Nota"), " ".join(e(x) for x in nota.get("parrafos", []))))
+        out.append(html_nota(nota))
     if p.get("modificaciones"):
         out.append('<p class="modificaciones">%s</p>'
                    % " · ".join(e(m["texto"]) for m in p["modificaciones"]))
@@ -270,7 +274,8 @@ def armar_html(datos):
         promulgacion=fecha_larga(n.get("fecha_promulgacion")),
         version=fecha_larga(n.get("fecha_version")), url=e(n.get("url")),
         aviso=e(fuente.get("aviso")), indice=indice, cuerpo=cuerpo,
-        encabezado="\n".join(html_parrafo(t) for t in datos.get("encabezado") or []),
+        encabezado="\n".join([html_parrafo(t) for t in datos.get("encabezado") or []]
+                              + [html_nota(n) for n in datos.get("notas") or []]),
         promulgacion_txt="\n".join(html_parrafo(t) for t in datos.get("promulgacion") or []),
         fcita=e(fuente.get("cita") or "Ley Chile – Biblioteca del Congreso Nacional"),
         ftipo=e((fuente.get("tipo") or "").upper()), farchivo=e(os.path.basename(fuente.get("archivo") or "")),

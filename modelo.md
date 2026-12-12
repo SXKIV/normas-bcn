@@ -19,11 +19,15 @@ Reglas generales:
   "modelo": "norma-bcn/1",
   "norma": { ... },
   "encabezado": ["párrafo", "..."],
+  "notas": [ { ...Nota }, ... ],
   "partes": [ { ...Parte }, ... ],
   "promulgacion": ["párrafo", "..."],
   "fuente": { ... }
 }
 ```
+
+`notas` son las «NOTA n.-» que van en el encabezado, antes de la primera división o artículo
+(solo desde el PDF; desde el XML queda vacía).
 
 ### `norma`
 
@@ -47,8 +51,9 @@ Dice de dónde salió este JSON, para poder citarlo y reproducirlo.
 
 | Campo | Ejemplo |
 | --- | --- |
-| `tipo` | `"xml"` o `"pdf"` (o `"xml+pdf"` cuando se fusionen) |
+| `tipo` | `"xml"`, `"pdf"` o `"xml+pdf"` (texto del XML, notas y anotaciones del PDF) |
 | `archivo` | `"datos/xml/29438.xml"` |
+| `archivo_pdf` | `"datos/pdf/29438.pdf"` (solo en `"xml+pdf"`: el PDF del que salieron notas y anotaciones) |
 | `obtenido` | `"2026-12-10"` (día de la descarga) |
 | `aviso` | `"Texto no oficial. Versión oficial y firmada en www.leychile.cl"` |
 
@@ -70,8 +75,8 @@ los artículos normalmente solo tienen `parrafos`.
 | `derogado` | sí/no | `false` | |
 | `fecha_version` | fecha | `"2013-12-13"` | última modificación de esa parte |
 | `parrafos` | lista de texto | `["En las operaciones...", "..."]` | incisos ya unidos, sin el rótulo inicial |
-| `notas` | lista de Nota | | notas "NOTA n.-" de BCN (por ahora solo desde el PDF) |
-| `modificaciones` | lista de Modificación | | anotaciones al margen (por ahora solo desde el PDF) |
+| `notas` | lista de Nota | | notas "NOTA n.-" de BCN (solo desde el PDF: el XML no las trae) |
+| `modificaciones` | lista de Modificación | | anotaciones al margen (solo desde el PDF: el XML no las trae) |
 | `partes` | lista de Parte | | divisiones o artículos hijos |
 
 ### `Nota`
@@ -87,11 +92,31 @@ los artículos normalmente solo tienen `parrafos`.
   "norma": "Ley 20715", "detalle": "Art. 1 Nº 1 a)", "diario_oficial": "2013-12-13" }
 ```
 
-`texto` siempre va; los otros tres campos se llenan solo si se pudieron separar con seguridad.
+`texto` siempre va; los otros tres campos se llenan solo si se pudieron separar con seguridad
+(`norma` y `detalle` solo cuando la anotación tiene línea de norma, de detalle y de «D.O.»;
+`diario_oficial` cuando hay una fecha «D.O. dd.mm.aaaa»).
+
+### Desde el PDF (`bcn_pdf.py`)
+
+- La `Nota` empieza en un párrafo que comienza con `NOTA` en mayúsculas («NOTA 1.-», «NOTA: 2.-»)
+  y sigue hasta el próximo artículo, división o nota. Va en el artículo (o división) anterior,
+  o en `notas` del nivel superior si está en el encabezado. `rotulo` se guarda tal como viene.
+- Cada anotación del margen va en la parte que está a la altura de su primera línea en la columna
+  principal (Ley Chile la pone junto a la última línea del inciso que cambió). Una anotación
+  termina en «D.O. dd.mm.aaaa» o donde empieza otra norma («LEY 18840 / ART SEGUNDO / VII, a)»
+  no trae D.O.); si se corta por falta de espacio o de página, sigue en la próxima línea del margen.
+  Los llamados «NOTA 1.-» / «VER NOTA 2.-» del margen solo marcan dónde aplica una nota:
+  no son modificaciones.
+- La ficha del PDF no trae el idNorma: se indica al llamar a `bcn_pdf.py`.
+- Desde el PDF no hay `id_parte`, `fecha_version` por parte ni `materias`: quedan `null` o vacíos.
+  `tipo_bcn` es la palabra con que empieza la división en el PDF («TITULO», «Párrafo»).
+- Al fusionar con el JSON del XML, se empareja por rótulo («6° bis» = «6 bis») y por si es
+  transitorio, en orden; solo se copian `notas` y `modificaciones`.
 
 ## Qué se considera «bueno» al convertir
 
 1. La cantidad de artículos coincide con la fuente (el script la imprime).
 2. No se pierde texto: las letras y números de la fuente, sin espacios, deben
-   aparecer todos en el JSON (el script lo revisa y avisa).
+   aparecer todos en el JSON (el script lo revisa y avisa). En el PDF se revisan por separado
+   la columna principal y el margen.
 3. Todo artículo tiene `rotulo` y al menos un párrafo (o está marcado `derogado`).

@@ -9,8 +9,12 @@ XML de BCN ──► bcn_xml.py ──► JSON intermedio ──► json_a_pdf.p
                                (modelo.md)                          (estilos.css)
 ```
 
-Más adelante, un `bcn_pdf.py` leerá el PDF de Ley Chile y entregará **el mismo JSON**,
-con las notas y anotaciones al margen. Nada de lo de la derecha tendrá que cambiar.
+El XML no trae las «NOTA n.-» ni las anotaciones al margen. Para eso, `bcn_pdf.py` lee el PDF
+de Ley Chile, entrega **el mismo JSON** y le agrega esas notas y anotaciones al JSON del XML:
+
+```
+PDF de Ley Chile ──► bcn_pdf.py ──► notas y anotaciones ──► datos/json/<id>.json (xml+pdf)
+```
 
 ## Archivos
 
@@ -18,9 +22,11 @@ con las notas y anotaciones al margen. Nada de lo de la derecha tendrá que camb
 | --- | --- |
 | `modelo.md` | Definición del JSON intermedio (campos, de dónde sale cada uno, qué se revisa) |
 | `bcn_xml.py` | Baja el XML de BCN y lo convierte al JSON. Solo librería estándar |
+| `bcn_pdf.py` | Lee el PDF de Ley Chile (con notas): «NOTA n.-» y anotaciones al margen. Necesita `pdfplumber` |
 | `json_a_pdf.py` | JSON → HTML → PDF (WeasyPrint; o Chrome para probar) |
 | `estilos.css` | Todo el diseño: tipografía, colores, márgenes, encabezados de página |
 | `pruebas/ley18010_muestra.xml` | Muestra **armada a mano** con la estructura del XML de BCN y el texto real de algunos artículos, para probar sin conexión. No es el XML oficial |
+| `pruebas/ley18010_muestra.pdf` | PDF **de prueba** que imita la disposición del de Ley Chile, con el texto de la muestra XML y notas y anotaciones **inventadas** (leyes 99997 a 99999). Se rehace con `pruebas/armar_muestra_pdf.py` (necesita `reportlab`) |
 
 ## Paso 1. Preparar (una vez)
 
@@ -68,8 +74,38 @@ El segundo deja `salida/Ley_18010.pdf` y `salida/Ley_18010.html` (el HTML tambi�
 
 Sin conexión, o para ver cómo funciona: `python bcn_xml.py --archivo pruebas/ley18010_muestra.xml`.
 
-Prueba automática (sin red): `python -m unittest discover pruebas`. Revisa que la muestra
-dé `revisión: OK` y 6 artículos permanentes + 2 transitorios.
+Prueba automática (sin red): `python -m unittest discover pruebas`. Revisa que las muestras
+XML y PDF den `revisión: OK` y 6 artículos permanentes + 2 transitorios.
+
+## Paso 2b. Agregar las notas y anotaciones del PDF
+
+1. En Ley Chile abre la norma (`https://www.bcn.cl/leychile/navegar?idNorma=29438`) y bájala en
+   PDF **con notas**. Guárdala como `datos/pdf/29438.pdf`.
+2. Después de `bcn_xml.py`:
+
+```bash
+python bcn_pdf.py 29438
+python json_a_pdf.py datos/json/29438.json
+```
+
+`bcn_pdf.py` deja `datos/json/29438.pdf.json` (la norma leída solo desde el PDF) y agrega las
+notas y anotaciones a `datos/json/29438.json`, que pasa a tener fuente `xml+pdf`. Muestra:
+
+```
+  notas: N   anotaciones al margen: N   llamados a nota en el margen: N
+  revisión: OK
+```
+
+El PDF no trae el idNorma, así que siempre se indica (`python bcn_pdf.py 29438 --archivo otro.pdf`).
+Si tienes `datos/pdf/29438.pdf`, `python -m unittest discover pruebas` también prueba con él
+(con el PDF de la versión 04-06-2025 da 41 + 2 artículos, 2 notas y 58 anotaciones).
+
+Si después vuelves a correr `bcn_xml.py`, corre otra vez `bcn_pdf.py`. Leer el PDF no gasta
+consultas de la API. Sin conexión: `python bcn_pdf.py 29438 --archivo pruebas/ley18010_muestra.pdf`
+(esa muestra trae notas inventadas: no la fusiones con datos reales).
+
+Si las anotaciones del margen salen mezcladas con el texto, fija `MARGEN_DESDE` en la ZONA
+EDITABLE de `bcn_pdf.py` (por ejemplo `0.68`, la fracción del ancho de página donde empieza el margen).
 
 ## Paso 3. Revisar el resultado (lista de control)
 
@@ -83,7 +119,9 @@ Compara con el PDF de Ley Chile y anota lo que falle:
 - [ ] Los literales a), b), c) y los numerales 1), 2) salen con sangría.
 - [ ] Los derogados aparecen como «Derogado».
 - [ ] Los transitorios quedan al final, bajo su propio encabezado.
-- [ ] ¿Faltan las «NOTA n.-» y las anotaciones al margen («Ley 20715 Art. 1 Nº 1 a) D.O. ...»)? Si faltan, se confirma que el XML no las trae y que hay que hacer `bcn_pdf.py`.
+- [ ] Con `bcn_pdf.py`: cada «NOTA n.-» queda bajo el artículo correcto y completa.
+- [ ] Cada anotación al margen («Ley 20715 Art. 1 Nº 1 a) D.O. ...») queda en su artículo, entera.
+- [ ] `bcn_pdf.py` no avisa artículos del PDF que «no calzaron» con el XML.
 
 Abre también `datos/json/29438.json`: si algo se ve raro en el PDF, casi siempre se ve primero ahí.
 
