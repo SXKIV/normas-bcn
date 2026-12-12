@@ -253,6 +253,13 @@ def convertir_parte(el, entrada):
             titulo_meta = limpio(tp.text)
     texto = texto_de(el, "Texto")
     entrada.append(texto)
+    sub = hijo(el, "EstructurasFuncionales")
+    hijos = sub.findall("{*}EstructuraFuncional") if sub is not None else []
+    if tipo == "articulo" and hijos and not RE_ROTULO.match(limpio(texto)):
+        # BCN marca a veces como «Artículo Transitorio» el grupo que contiene a los
+        # transitorios (texto «ARTICULOS TRANSITORIOS», con los artículos adentro):
+        # es una división, no un artículo.
+        tipo = "otro"
 
     parte = {
         "tipo": tipo,
@@ -302,10 +309,8 @@ def convertir_parte(el, entrada):
         if not parte["rotulo"]:
             parte["rotulo"] = limpio("%s %s" % (tipo_bcn, nombre))
 
-    sub = hijo(el, "EstructurasFuncionales")
-    if sub is not None:
-        for h in sub.findall("{*}EstructuraFuncional"):
-            parte["partes"].append(convertir_parte(h, entrada))
+    for h in hijos:
+        parte["partes"].append(convertir_parte(h, entrada))
     return parte
 
 
@@ -316,7 +321,7 @@ def textos_de_salida(partes):
             yield p["rotulo"] if not p["derogado"] else p["rotulo"] + " DEROGADO"
         else:
             yield p["rotulo"]
-            if p["titulo"] and p["titulo"] not in (p["parrafos"] or []):
+            if p["titulo"] and p["titulo"] != p["rotulo"] and p["titulo"] not in (p["parrafos"] or []):
                 yield p["titulo"]
         for t in p["parrafos"]:
             yield t

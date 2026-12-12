@@ -190,6 +190,8 @@ def html_partes(partes, nivel=2):
             if p["derogado"] and not MOSTRAR_DEROGADOS:
                 continue
             out.append(html_articulo(p, _contador[0]))
+            if p["partes"]:   # por si un artículo trae partes adentro: no se pierden
+                out.append(html_partes(p["partes"], nivel + 1))
         else:
             out.append(html_division(p, _contador[0], nivel))
     return "\n".join(out)

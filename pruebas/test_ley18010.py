@@ -49,3 +49,45 @@ class PruebaLey18010(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+XML_TRANSITORIOS = """<?xml version="1.0" encoding="UTF-8"?>
+<Norma xmlns="http://www.leychile.cl/esquemas" normaId="1" fechaVersion="2024-01-01" derogado="no derogado">
+  <EstructurasFuncionales>
+    <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo Transitorio" idParte="10" derogado="no derogado">
+      <Texto>    ARTICULOS TRANSITORIOS  </Texto>
+      <Metadatos><NombreParte presente="no">&#160;</NombreParte>
+        <TituloParte presente="si">ARTICULOS TRANSITORIOS</TituloParte></Metadatos>
+      <EstructurasFuncionales>
+        <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo" idParte="11" derogado="no derogado">
+          <Texto>    Art&#237;culo 1&#176; transitorio.- Texto de prueba uno.</Texto>
+          <Metadatos><NombreParte presente="si">1</NombreParte></Metadatos>
+        </EstructuraFuncional>
+        <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo" idParte="12" derogado="no derogado">
+          <Texto>    Art&#237;culo 2&#176;.- Texto de prueba dos.</Texto>
+          <Metadatos><NombreParte presente="si">2</NombreParte></Metadatos>
+        </EstructuraFuncional>
+      </EstructurasFuncionales>
+    </EstructuraFuncional>
+  </EstructurasFuncionales>
+</Norma>
+"""
+
+
+class PruebaGrupoTransitorios(unittest.TestCase):
+    """Así viene la Ley 18.010 real: los transitorios dentro de un «Artículo Transitorio»
+    cuyo texto es solo «ARTICULOS TRANSITORIOS»."""
+
+    def test_grupo_es_division(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "1.xml")
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(XML_TRANSITORIOS)
+            datos, h_in, h_out = bcn_xml.convertir(ruta, "1")
+        grupo = datos["partes"][0]
+        self.assertEqual(grupo["tipo"], "otro")
+        self.assertEqual(grupo["rotulo"], "ARTICULOS TRANSITORIOS")
+        self.assertEqual([p["rotulo"] for p in grupo["partes"]], ["Artículo 1° transitorio", "Artículo 2°"])
+        self.assertTrue(all(p["transitorio"] for p in grupo["partes"]))
+        self.assertFalse(h_in - h_out)

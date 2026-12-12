@@ -66,7 +66,7 @@ los artículos normalmente solo tienen `parrafos`.
 | Campo | Tipo | Ejemplo | Notas |
 | --- | --- | --- | --- |
 | `tipo` | texto | `"articulo"` | normalizado: `libro`, `titulo`, `capitulo`, `parrafo`, `seccion`, `articulo`, `otro` |
-| `tipo_bcn` | texto | `"Artículo Transitorio"` | el valor original de `tipoParte`, tal cual |
+| `tipo_bcn` | texto | `"Artículo Transitorio"` | el valor original de `tipoParte`, tal cual. Si BCN marca como artículo un grupo con texto «ARTICULOS TRANSITORIOS» y artículos adentro, `tipo` queda `otro` (es una división) |
 | `id_parte` | texto | `"8101657"` | permite enlazar a `navegar?idNorma=…&idParte=…` |
 | `nombre` | texto | `"6 bis"` | número o nombre de la parte (`NombreParte`) |
 | `rotulo` | texto | `"Artículo 6° bis"` | como se muestra en el índice y en el PDF |
