@@ -45,6 +45,7 @@ anotaciones al margen (el XML no las trae).
 ## Cómo probar
 
 ```bash
+python -m unittest discover pruebas     # prueba sin red con la muestra
 python bcn_xml.py 29438                       # Ley 18.010
 python json_a_pdf.py datos/json/29438.json    # deja salida/Ley_18010.pdf y .html
 ```
