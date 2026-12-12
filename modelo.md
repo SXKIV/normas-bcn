@@ -19,11 +19,15 @@ Reglas generales:
   "modelo": "norma-bcn/1",
   "norma": { ... },
   "encabezado": ["párrafo", "..."],
+  "notas": [ { ...Nota }, ... ],
   "partes": [ { ...Parte }, ... ],
   "promulgacion": ["párrafo", "..."],
   "fuente": { ... }
 }
 ```
+
+`notas` son las «NOTA n.-» que van en el encabezado, antes de la primera división o artículo
+(solo desde el PDF; desde el XML queda vacía).
 
 ### `norma`
 
@@ -94,11 +98,16 @@ los artículos normalmente solo tienen `parrafos`.
 
 ### Desde el PDF (`bcn_pdf.py`)
 
-- La `Nota` empieza en un párrafo que comienza con `NOTA` en mayúsculas («NOTA:», «NOTA 2.-»)
-  y sigue hasta el próximo artículo, división o nota. Va en el artículo (o división) anterior.
-  `rotulo` se guarda tal como viene («NOTA 2.-», «NOTA:»).
-- Cada anotación del margen va en la parte que está a su misma altura en la columna principal.
-  Los llamados «NOTA» / «NOTA 1» del margen solo marcan dónde aplica una nota: no son modificaciones.
+- La `Nota` empieza en un párrafo que comienza con `NOTA` en mayúsculas («NOTA 1.-», «NOTA: 2.-»)
+  y sigue hasta el próximo artículo, división o nota. Va en el artículo (o división) anterior,
+  o en `notas` del nivel superior si está en el encabezado. `rotulo` se guarda tal como viene.
+- Cada anotación del margen va en la parte que está a la altura de su primera línea en la columna
+  principal (Ley Chile la pone junto a la última línea del inciso que cambió). Una anotación
+  termina en «D.O. dd.mm.aaaa» o donde empieza otra norma («LEY 18840 / ART SEGUNDO / VII, a)»
+  no trae D.O.); si se corta por falta de espacio o de página, sigue en la próxima línea del margen.
+  Los llamados «NOTA 1.-» / «VER NOTA 2.-» del margen solo marcan dónde aplica una nota:
+  no son modificaciones.
+- La ficha del PDF no trae el idNorma: se indica al llamar a `bcn_pdf.py`.
 - Desde el PDF no hay `id_parte`, `fecha_version` por parte ni `materias`: quedan `null` o vacíos.
   `tipo_bcn` es la palabra con que empieza la división en el PDF («TITULO», «Párrafo»).
 - Al fusionar con el JSON del XML, se empareja por rótulo («6° bis» = «6 bis») y por si es

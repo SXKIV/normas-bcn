@@ -26,7 +26,7 @@ PDF de Ley Chile ──► bcn_pdf.py ──► notas y anotaciones ──► da
 | `json_a_pdf.py` | JSON → HTML → PDF (WeasyPrint; o Chrome para probar) |
 | `estilos.css` | Todo el diseño: tipografía, colores, márgenes, encabezados de página |
 | `pruebas/ley18010_muestra.xml` | Muestra **armada a mano** con la estructura del XML de BCN y el texto real de algunos artículos, para probar sin conexión. No es el XML oficial |
-| `pruebas/ley18010_muestra.pdf` | PDF **de prueba** que imita la disposición del de Ley Chile, con el texto de la muestra XML y notas y anotaciones **inventadas** («Ley 99999»). Se rehace con `pruebas/armar_muestra_pdf.py` (necesita `reportlab`) |
+| `pruebas/ley18010_muestra.pdf` | PDF **de prueba** que imita la disposición del de Ley Chile, con el texto de la muestra XML y notas y anotaciones **inventadas** (leyes 99997 a 99999). Se rehace con `pruebas/armar_muestra_pdf.py` (necesita `reportlab`) |
 
 ## Paso 1. Preparar (una vez)
 
@@ -95,6 +95,10 @@ notas y anotaciones a `datos/json/29438.json`, que pasa a tener fuente `xml+pdf`
   notas: N   anotaciones al margen: N   llamados a nota en el margen: N
   revisión: OK
 ```
+
+El PDF no trae el idNorma, así que siempre se indica (`python bcn_pdf.py 29438 --archivo otro.pdf`).
+Si tienes `datos/pdf/29438.pdf`, `python -m unittest discover pruebas` también prueba con él
+(con el PDF de la versión 04-06-2025 da 41 + 2 artículos, 2 notas y 58 anotaciones).
 
 Si después vuelves a correr `bcn_xml.py`, corre otra vez `bcn_pdf.py`. Leer el PDF no gasta
 consultas de la API. Sin conexión: `python bcn_pdf.py 29438 --archivo pruebas/ley18010_muestra.pdf`

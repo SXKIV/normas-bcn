@@ -31,7 +31,9 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
   `pdfplumber`: separa la columna principal del margen, arma el mismo JSON (`<id>.pdf.json`) y
   copia `notas` y `modificaciones` al JSON del XML (fuente `xml+pdf`).
 - `pruebas/ley18010_muestra.pdf` — PDF de prueba con notas y anotaciones **inventadas**
-  («Ley 99999»); se rehace con `pruebas/armar_muestra_pdf.py`. Aún falta validar con un PDF real.
+  (leyes 99997 a 99999); se rehace con `pruebas/armar_muestra_pdf.py`. `bcn_pdf.py` se validó con
+  el PDF real de la Ley 18.010 (versión 04-06-2025): si está en `datos/pdf/29438.pdf`, las pruebas
+  lo usan también (no se sube al repo).
 
 ## Reglas
 
