@@ -8,3 +8,4 @@ datos/consumo.json
 # Caché local de normas bajadas de BCN (no se publica)
 datos/xml/
 datos/json/
+datos/pdf/

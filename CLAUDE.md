@@ -10,7 +10,7 @@ Prueba de concepto que convierte normas de Ley Chile (BCN) en PDF y HTML limpios
 
 ```
 XML de BCN ──► bcn_xml.py ──► JSON intermedio ──► json_a_pdf.py ──► HTML ──► PDF
-                               (modelo.md)                          (estilos.css)
+PDF de Ley Chile ─► bcn_pdf.py ─┘ (modelo.md)                       (estilos.css)
 ```
 
 Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
@@ -27,8 +27,11 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
 - `pruebas/ley18010_muestra.xml` — muestra armada a mano, **no** es el XML oficial.
 - `datos/xml/`, `datos/json/` — caché de normas bajadas (por id de norma). `salida/` — generados.
 
-Pendiente: `bcn_pdf.py`, que leerá el PDF de Ley Chile y entregará el mismo JSON, con notas y
-anotaciones al margen (el XML no las trae).
+- `bcn_pdf.py` — lee el PDF de Ley Chile (`datos/pdf/<id>.pdf`, bajado a mano con notas) con
+  `pdfplumber`: separa la columna principal del margen, arma el mismo JSON (`<id>.pdf.json`) y
+  copia `notas` y `modificaciones` al JSON del XML (fuente `xml+pdf`).
+- `pruebas/ley18010_muestra.pdf` — PDF de prueba con notas y anotaciones **inventadas**
+  («Ley 99999»); se rehace con `pruebas/armar_muestra_pdf.py`. Aún falta validar con un PDF real.
 
 ## Reglas
 
@@ -46,6 +49,7 @@ anotaciones al margen (el XML no las trae).
 
 ```bash
 python bcn_xml.py 29438                       # Ley 18.010
+python bcn_pdf.py 29438                       # agrega notas y anotaciones (datos/pdf/29438.pdf)
 python json_a_pdf.py datos/json/29438.json    # deja salida/Ley_18010.pdf y .html
 ```
 
