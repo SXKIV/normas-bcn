@@ -101,6 +101,8 @@ RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*(?:F[íi]jase|Apru[ée]base) e
 # Administración Regional»): párrafo corto de una o dos líneas, sin punto final, justo
 # antes de un artículo o una división.
 RE_SUBTITULO = re.compile(r"^(?!.*DEROGAD)[A-ZÁÉÍÓÚÑ][^.;:,]{2,120}$")
+# … o numerado con romanos: «IV. Reglas relativas a la edad» (Código Civil, arts. 497 y ss.)
+RE_SUBTITULO_ROMANO = re.compile(r"^[IVX]{1,5}\.\s+[A-ZÁÉÍÓÚÑ][^.;:]{2,120}$")
 TIPO_DIV = {"libro": "libro", "titulo": "titulo", "título": "titulo", "capitulo": "capitulo",
             "capítulo": "capitulo", "parrafo": "parrafo", "párrafo": "parrafo",
             "seccion": "seccion", "sección": "seccion", "§": "parrafo"}
@@ -502,7 +504,7 @@ def estructurar(parrafos):
             articulo = nota = None
             esperando_titulo = div
             actual = div
-        elif (pila and len(par["lineas"]) <= 2 and RE_SUBTITULO.match(t)
+        elif (pila and len(par["lineas"]) <= 2 and (RE_SUBTITULO.match(t) or RE_SUBTITULO_ROMANO.match(t))
               and not RE_PROMULGACION.match(t)
               and abre_parte(parrafos[i + 1] if i + 1 < len(parrafos) else None)):
             # Subtítulo sin número («Ministros de Estado»): división dentro del Capítulo
@@ -699,17 +701,45 @@ def clave(p):
     r = re.sub(r"^(articulo|art\.)\s*", "", r)
     r = r.replace("transitorio", "")
     r = re.sub(r"[°º.\-–—:]", " ", r)
+    if p.get("tipo") != "articulo" and not RE_DIVISION.match(p.get("rotulo") or ""):
+        # subtítulo sin número: el XML a veces lo corta en la primera línea
+        # («Del procedimiento para elaborar una Nueva Constitución»): bastan 6 palabras
+        return " ".join(r.split()[:6])
     return " ".join(r.split())
+
+
+def con_ambito(partes, ambito=""):
+    """Recorre las partes junto con la ley anexa que las contiene («Ley sobre Registro
+    Civil»; "" para la norma principal). Un DFL como el del Código Civil repite «Art. 26»
+    en cada ley: emparejar dentro de cada una evita que un faltante corra a los demás."""
+    for p in partes:
+        if p["tipo"] != "articulo" and (p.get("tipo_bcn") or "").lower() in ("texto refundido", "doble articulado"):
+            yield p, ambito
+            for x in con_ambito(p["partes"], plano(p["rotulo"])):
+                yield x
+        else:
+            yield p, ambito
+            for x in con_ambito(p["partes"], ambito):
+                yield x
+
+
+def parecidos(a, b):
+    """¿Es el mismo artículo? Cuenta cuántas palabras del texto más corto están en el
+    otro (el XML a veces trae anotaciones mezcladas o viene cortado). Sin texto, sí."""
+    pa, pb = (set(plano(" ".join(x["parrafos"])).split()) for x in (a, b))
+    if not pa or not pb:
+        return True
+    return len(pa & pb) / min(len(pa), len(pb)) >= 0.5
 
 
 def fusionar(xml, pdf):
     """Copia notas y modificaciones del PDF a los artículos y divisiones del JSON del XML.
-    Empareja por rótulo (y por si es transitorio), en orden. Devuelve lo que no calzó."""
+    Empareja por ley anexa, rótulo y si es transitorio, en orden. Devuelve lo que no calzó."""
     def indice(datos):
         idx = collections.defaultdict(list)
-        for p in recorrer(datos["partes"]):
+        for p, ambito in con_ambito(datos["partes"]):
             grupo = "articulo" if p["tipo"] == "articulo" else "division"
-            idx[(grupo, clave(p), p["transitorio"])].append(p)
+            idx[(ambito, grupo, clave(p), p["transitorio"])].append(p)
         return idx
     destino = indice(xml)
     for lista in destino.values():
@@ -717,23 +747,39 @@ def fusionar(xml, pdf):
             p["notas"], p["modificaciones"] = [], []
     usados = collections.Counter()
     sin_par = []
-    for p in recorrer(pdf["partes"]):
-        if not p["notas"] and not p["modificaciones"]:
-            continue
+    for p, ambito in con_ambito(pdf["partes"]):
+        # se recorren todas, también las que no traen nada que copiar: así el n-ésimo
+        # «Art. 26» del PDF va con el n-ésimo del XML aunque los anteriores no tengan notas
         grupo = "articulo" if p["tipo"] == "articulo" else "division"
-        k = (grupo, clave(p), p["transitorio"])
+        k = (ambito, grupo, clave(p), p["transitorio"])
         candidatos = destino.get(k, [])
         if not candidatos:
             # el PDF y el XML pueden no coincidir en qué es transitorio: probar el otro
-            otro = destino.get((grupo, clave(p), not p["transitorio"]), [])
+            otro = destino.get((ambito, grupo, clave(p), not p["transitorio"]), [])
             if len(otro) == 1:
-                candidatos, k = otro, (grupo, clave(p), not p["transitorio"])
+                candidatos, k = otro, (ambito, grupo, clave(p), not p["transitorio"])
+        if usados[k] >= len(candidatos):
+            # el PDF puede dejar dentro de la ley anexa lo que el XML pone en la norma
+            # principal (los artículos finales del DL 824 o sus transitorios): se acepta
+            # la norma principal solo si queda una única parte libre con ese rótulo
+            for mismo_trans in (True, False):
+                libres = [kk for kk in destino if kk[1:3] == (grupo, clave(p)) and kk[0] == "" != ambito
+                          and (kk[3] == p["transitorio"] or not mismo_trans)
+                          and usados[kk] < len(destino[kk])]
+                if len(libres) == 1:
+                    k = libres[0]
+                    candidatos = destino[k]
+                    break
         if usados[k] < len(candidatos):
             par = candidatos[usados[k]]
             usados[k] += 1
+            if not p["notas"] and not p["modificaciones"]:
+                continue
             par["notas"] = p["notas"]
             par["modificaciones"] = p["modificaciones"]
-        else:
+            if grupo == "articulo" and not parecidos(par, p):
+                sin_par.append("%s (el texto del PDF no se parece al del XML: revisar)" % p["rotulo"])
+        elif p["notas"] or p["modificaciones"]:
             sin_par.append(p["rotulo"])
     xml["notas"] = pdf["notas"]
     xml["fuente"]["tipo"] = "xml+pdf"
