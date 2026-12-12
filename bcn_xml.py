@@ -90,17 +90,22 @@ ORDINALES = (r"[úu]nico|primero|segundo|tercero|cuarto|quinto|sexto|s[ée]ptimo
              r"noveno|d[ée]cimo|und[ée]cimo|duod[ée]cimo|final")
 RE_ROTULO = re.compile(
     r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
-    r"(?:\d+(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
+    r"(?:(?:\d+(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
     r"(?:\s+(?:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
-    r"(?:\s+transitorio)?)"
-    r"\s*(?:[.\-–—]+\s*)?(?P<resto>.*)$",
+    r"(?:\s+transitorio)?"
+    # «Artículo transitorio.-» (sin número, cuando es el único)
+    r"|(?:transitorio|TRANSITORIO)(?=\s*[.\-–—])))"
+    r"\s*(?:[.:\-–—]+\s*)?(?P<resto>.*)$",
     re.S)
 
 # Rótulo de una «Disposición Transitoria»: el ordinal en mayúsculas al comienzo
 # («PRIMERA.-», «DECIMOPRIMERA.-», «VIGÉSIMO NOVENA.», «QUINCUAGÉSIMA PRIMERA.»).
+_ORDINAL_MAYUS = (r"(?:[ÚU]NIC|PRIMER|SEGUND|TERCER|CUART|QUINT|SEXT|S[ÉE]PTIM|SETIM|OCTAV|NOVEN|"
+                  r"D[ÉE]CIM|UND[ÉE]CIM|DUOD[ÉE]CIM|VIG[ÉE]SIM|TRIG[ÉE]SIM|CUADRAG[ÉE]SIM|"
+                  r"QUINCUAG[ÉE]SIM|SEXAG[ÉE]SIM)[A-ZÁÉÍÓÚÑ]*")
 RE_ROTULO_DISPOSICION = re.compile(
-    r"^(?P<rotulo>[A-ZÁÉÍÓÚÑ]{4,}(?:\s+[A-ZÁÉÍÓÚÑ]{4,})?)\s*[.\-–—]+\s*(?P<resto>.*)$",
+    r"^(?P<rotulo>" + _ORDINAL_MAYUS + r"(?:\s+" + _ORDINAL_MAYUS + r")?)\s*[.\-–—]+\s*(?P<resto>.*)$",
     re.S)
 
 

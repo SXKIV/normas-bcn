@@ -1,0 +1,88 @@
+"""Prueba sin red de casos que aparecieron con el Código Civil (172986) y la
+Constitución (242302) leídos solo desde el PDF. Los párrafos se arman a mano."""
+
+import os
+import sys
+import unittest
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+
+import bcn_pdf  # noqa: E402
+import bcn_xml  # noqa: E402
+
+
+def parrafos(*textos):
+    """Cada texto es un párrafo; «\\n» separa sus líneas."""
+    return [{"texto": " ".join(t.split("\n")), "lineas": [object() for _ in t.split("\n")]}
+            for t in textos]
+
+
+def armar(*textos):
+    _, _, raiz, _, _, _ = bcn_pdf.estructurar(parrafos(*textos))
+    return raiz
+
+
+class PruebaNormasLargas(unittest.TestCase):
+
+    def test_parrafo_con_signo(self):
+        raiz = armar("TITULO PRELIMINAR", "§ 1. De la ley", "Art. 1º. La ley es...",
+                     "§ 2. Promulgación de la ley", "Art. 6º. La ley no obliga...")
+        tit = raiz[0]
+        self.assertEqual([p["tipo"] for p in tit["partes"]], ["parrafo", "parrafo"])
+
+    def test_ley_anexa_del_dfl(self):
+        raiz = armar("Artículo 2º.- Fíjase el siguiente texto refundido del Código Civil.",
+                     "Título I", "DE LAS PERSONAS", "Art. 54. Las personas son...",
+                     "ARTICULOS TRANSITORIOS", "Artículo primero. Mientras...",
+                     "ARTICULO 3º: Fíjase el siguiente texto refundido de la Ley sobre Registro Civil.",
+                     "Título I", "DISPOSICIONES GENERALES", "Artículo 1.º Las inscripciones...")
+        self.assertEqual([p["rotulo"] for p in raiz],
+                         ["Artículo 2º", "Título I", "ARTICULOS TRANSITORIOS", "ARTICULO 3º", "Título I"])
+        self.assertFalse(raiz[-1]["transitorio"])
+        self.assertFalse(raiz[-1]["partes"][0]["transitorio"])
+
+    def test_disposiciones_transitorias(self):
+        raiz = armar("DISPOSICIONES TRANSITORIAS", "PRIMERA.- Mientras se dictan...",
+                     "VIGÉSIMO NOVENA. Reglas especiales.", "DECIMOCTAVA.- Las modificaciones...")
+        arts = [p for p in bcn_xml.recorrer(raiz) if p["tipo"] == "articulo"]
+        self.assertEqual([a["rotulo"] for a in arts], ["PRIMERA", "VIGÉSIMO NOVENA", "DECIMOCTAVA"])
+        self.assertTrue(all(a["transitorio"] for a in arts))
+
+    def test_subtitulo_sin_numero(self):
+        raiz = armar("CAPITULO IV", "GOBIERNO", "Presidente de la República",
+                     "Artículo 24.- El gobierno...", "Ministros de Estado",
+                     "Artículo 33.- Los Ministros...", "Composición y generación de la Cámara de Diputados y\ndel Senado",
+                     "Artículo 47.- La Cámara...")
+        cap = raiz[0]
+        self.assertEqual([p["rotulo"] for p in cap["partes"]],
+                         ["Presidente de la República", "Ministros de Estado",
+                          "Composición y generación de la Cámara de Diputados y del Senado"])
+        self.assertEqual(cap["partes"][1]["partes"][0]["rotulo"], "Artículo 33")
+
+    def test_titulo_en_dos_lineas(self):
+        raiz = armar("LIBRO SEGUNDO", "DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO", "Y GOCE",
+                     "Título I", "DE LAS VARIAS CLASES DE BIENES", "Art. 565. Los bienes...")
+        self.assertEqual(raiz[0]["titulo"], "DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO Y GOCE")
+        self.assertEqual(raiz[0]["partes"][0]["rotulo"], "Título I")
+
+    def test_articulo_transitorio_sin_numero(self):
+        m = bcn_xml.RE_ROTULO.match("Artículo transitorio.- Se entenderá...")
+        self.assertEqual(m.group("rotulo"), "Artículo transitorio")
+
+    def test_anotaciones_con_fecha_en_otra_linea(self):
+        L = type("L", (), {})
+        lineas = []
+        for i, t in enumerate(["LEY N° 20.050 Art.", "1° N° 33 D.O.", "26.08.2005",
+                               "CPR Art. 58° D.O.", "24.10.1980", "L. 9.909, Art. 9º"]):
+            l = L(); l.texto, l.pagina, l.top, l.bottom, l.alto = t, 1, i * 11, i * 11 + 9, 9
+            lineas.append(l)
+        mods = [m for _, m in bcn_pdf.armar_anotaciones(lineas)[0]]
+        self.assertEqual([(m["norma"], m["detalle"], m["diario_oficial"]) for m in mods],
+                         [("LEY N° 20.050", "Art. 1° N° 33", "2005-08-26"),
+                          ("CPR", "Art. 58°", "1980-10-24"),
+                          ("L. 9.909", "Art. 9º", None)])
+
+
+if __name__ == "__main__":
+    unittest.main()
