@@ -79,6 +79,9 @@ TIPOS = {
     "sección": "seccion", "seccion": "seccion",
     "artículo": "articulo", "articulo": "articulo",
     "artículo transitorio": "articulo", "articulo transitorio": "articulo",
+    # Constitución: «PRIMERA.- …», «VIGÉSIMO NOVENA. …» (el grupo que las contiene
+    # también viene como «Disposición Transitoria»; ese queda como división, ver abajo).
+    "disposición transitoria": "articulo", "disposicion transitoria": "articulo",
 }
 
 # "Artículo 1°-", "Artículo 5º.-", "Artículo 6° bis.-", "Art. 1.º",
@@ -92,6 +95,12 @@ RE_ROTULO = re.compile(
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
     r"(?:\s+transitorio)?)"
     r"\s*(?:[.\-–—]+\s*)?(?P<resto>.*)$",
+    re.S)
+
+# Rótulo de una «Disposición Transitoria»: el ordinal en mayúsculas al comienzo
+# («PRIMERA.-», «DECIMOPRIMERA.-», «VIGÉSIMO NOVENA.», «QUINCUAGÉSIMA PRIMERA.»).
+RE_ROTULO_DISPOSICION = re.compile(
+    r"^(?P<rotulo>[A-ZÁÉÍÓÚÑ]{4,}(?:\s+[A-ZÁÉÍÓÚÑ]{4,})?)\s*[.\-–—]+\s*(?P<resto>.*)$",
     re.S)
 
 
@@ -255,7 +264,8 @@ def convertir_parte(el, entrada):
     entrada.append(texto)
     sub = hijo(el, "EstructurasFuncionales")
     hijos = sub.findall("{*}EstructuraFuncional") if sub is not None else []
-    if tipo == "articulo" and hijos and not RE_ROTULO.match(limpio(texto)):
+    re_rotulo = RE_ROTULO_DISPOSICION if "disposici" in tipo_bcn.lower() else RE_ROTULO
+    if tipo == "articulo" and hijos and not re_rotulo.match(limpio(texto)):
         # BCN marca a veces como «Artículo Transitorio» el grupo que contiene a los
         # transitorios (texto «ARTICULOS TRANSITORIOS», con los artículos adentro):
         # es una división, no un artículo.
@@ -280,14 +290,17 @@ def convertir_parte(el, entrada):
     if tipo == "articulo":
         parrafos = unir_parrafos(texto)
         if parrafos:
-            m = RE_ROTULO.match(parrafos[0])
+            m = re_rotulo.match(parrafos[0])
             if m:
                 parte["rotulo"] = limpio(m.group("rotulo"))
                 resto = limpio(m.group("resto"))
                 parrafos = ([resto] if resto else []) + parrafos[1:]
         if not parte["rotulo"]:
-            base = "Artículo"
-            parte["rotulo"] = limpio("%s %s%s" % (base, nombre, " transitorio" if parte["transitorio"] else ""))
+            if re_rotulo is RE_ROTULO_DISPOSICION and nombre:
+                parte["rotulo"] = nombre   # «CUADRAGÉSIMA PRIMERA», como las demás
+            else:
+                base = "Artículo"
+                parte["rotulo"] = limpio("%s %s%s" % (base, nombre, " transitorio" if parte["transitorio"] else ""))
         if parte["derogado"] and parrafos and re.fullmatch(r"DEROGADO[.\-\s]*", parrafos[0], re.I):
             parrafos = []
         parte["parrafos"] = parrafos
