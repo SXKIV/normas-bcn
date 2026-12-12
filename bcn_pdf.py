@@ -63,7 +63,7 @@ import sys
 import unicodedata
 
 from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_ROTULO, RE_ROTULO_DISPOSICION,
-                     URL_NORMA, huella, limpio, recorrer)
+                     URL_NORMA, huella, limpio, nombre_ley_anexa, recorrer)
 
 try:
     import pdfplumber
@@ -98,6 +98,7 @@ RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "ot
 # Artículo de un DFL que fija el texto de otra ley («ARTICULO 3º: Fíjase el siguiente texto
 # refundido, coordinado y sistematizado de la Ley sobre Registro Civil»). Lo que sigue es
 # otra ley: sus divisiones van en la raíz y sus transitorios no siguen a los anteriores.
+LEY_ANEXA = "Texto refundido"   # tipo_bcn de la división que contiene una ley anexa
 RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*F[íi]jase el siguiente texto refundido", re.I)
 
 # Subtítulo sin número dentro de un Capítulo («Ministros de Estado», «Gobierno y
@@ -415,9 +416,11 @@ def estructurar(parrafos):
         elif es_trans and not es_art:
             transitorios = True
             div = nueva_parte("otro", t, transitorio=True, tipo_bcn=t)
-            pila = [(RANGO["otro"], div)]
+            # dentro de una ley anexa del DFL, los transitorios son de esa ley
+            base = [pila[0]] if pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA else []
+            (base[0][1]["partes"] if base else raiz).append(div)
+            pila = base + [(RANGO["otro"], div)]
             grupos_trans.add(id(div))
-            raiz.append(div)
             articulo = nota = esperando_titulo = None
             actual = div
         elif es_div and not es_art:
@@ -439,6 +442,25 @@ def estructurar(parrafos):
             articulo = nueva_parte("articulo", limpio(es_art.group("rotulo")), tipo_bcn="Artículo")
             articulo["nombre"] = nombre_de_rotulo(articulo["rotulo"])
             articulo["parrafos"].append(limpio(es_art.group("resto")))
+            pila, transitorios = [], False
+            raiz.append(articulo)
+            # La ley anexa va en una división propia, con el nombre que da el artículo, para
+            # que se distinga en el índice y en el cuerpo. Nada la cierra salvo otra igual.
+            nombre = nombre_ley_anexa(articulo["parrafos"][0])
+            if nombre:
+                ley = nueva_parte("otro", nombre, tipo_bcn=LEY_ANEXA)
+                raiz.append(ley)
+                pila = [(-1, ley)]
+            nota = esperando_titulo = None
+            actual = articulo
+        elif es_art and pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA and \
+                es_art.group("rotulo").startswith("ARTICULO ") and \
+                (raiz[-2]["rotulo"] or "").startswith("ARTICULO "):
+            # «ARTICULO 5º» en mayúsculas, como el que abrió la ley anexa: vuelve al DFL
+            articulo = nueva_parte("articulo", limpio(es_art.group("rotulo")), tipo_bcn="Artículo")
+            articulo["nombre"] = nombre_de_rotulo(articulo["rotulo"])
+            if limpio(es_art.group("resto")):
+                articulo["parrafos"].append(limpio(es_art.group("resto")))
             pila, transitorios = [], False
             raiz.append(articulo)
             nota = esperando_titulo = None

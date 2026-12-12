@@ -109,6 +109,19 @@ RE_ROTULO_DISPOSICION = re.compile(
     re.S)
 
 
+# Nombre de esa otra ley: «… sistematizado de la Ley sobre Registro Civil.» -> «Ley sobre Registro Civil»
+RE_NOMBRE_REFUNDIDO = re.compile(r"\bsistematizado,?\s+(?:del|de\s+la|de)\s+(?P<nombre>.+?)[.:]?$", re.I | re.S)
+
+
+def nombre_ley_anexa(texto):
+    """Nombre de la ley que fija un artículo «Fíjase el siguiente texto refundido…»,
+    tal como lo dice ese artículo (con la primera letra en mayúscula)."""
+    m = RE_NOMBRE_REFUNDIDO.search(texto or "")
+    if not m:
+        return None
+    nombre = limpio(m.group("nombre"))
+    return nombre[:1].upper() + nombre[1:]
+
 # ---------- descarga ----------
 
 def leer_clave():
@@ -329,6 +342,13 @@ def convertir_parte(el, entrada):
 
     for h in hijos:
         parte["partes"].append(convertir_parte(h, entrada))
+    # «Artículo 3º.- Fíjase el siguiente texto refundido … de la Ley sobre Registro Civil»
+    # trae adentro esa ley como «Doble Articulado»: se rotula con el nombre de la ley.
+    if tipo == "articulo" and parte["parrafos"]:
+        nombre_ley = nombre_ley_anexa(parte["parrafos"][0])
+        for h in parte["partes"]:
+            if nombre_ley and h["tipo_bcn"].lower() == "doble articulado":
+                h["rotulo"] = nombre_ley
     return parte
 
 

@@ -113,6 +113,10 @@ los artículos normalmente solo tienen `parrafos`.
   Un subtítulo sin número dentro de un Capítulo («Ministros de Estado») queda `tipo` `otro`
   con `tipo_bcn` «Subtítulo». Las disposiciones transitorias de la Constitución («PRIMERA.-»)
   son artículos con `transitorio: true` y rótulo «PRIMERA».
+- Ley anexa de un DFL («ARTICULO 3º: Fíjase el siguiente texto refundido … de la Ley sobre
+  Registro Civil»): desde el PDF, después de ese artículo va una división `otro` con `tipo_bcn`
+  «Texto refundido» y `rotulo` «Ley sobre Registro Civil», que contiene toda esa ley. Desde el
+  XML viene dentro del artículo como «Doble Articulado», con el mismo `rotulo`.
 - Al fusionar con el JSON del XML, se empareja por rótulo («6° bis» = «6 bis») y por si es
   transitorio, en orden; solo se copian `notas` y `modificaciones`.
 

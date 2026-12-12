@@ -158,7 +158,40 @@ def html_articulo(p, i):
     return "\n".join(out)
 
 
+# Ley anexa de un DFL («Artículo 3º.- Fíjase el siguiente texto refundido … de la Ley sobre
+# Registro Civil»): desde el PDF viene como «Texto refundido», desde el XML como «Doble Articulado».
+LEYES_ANEXAS = {"texto refundido", "doble articulado"}
+
+
+def es_ley_anexa(p):
+    return p["tipo"] != "articulo" and (p.get("tipo_bcn") or "").lower() in LEYES_ANEXAS
+
+
+def aplanar(partes):
+    """Las partes de un artículo (una ley anexa del XML) van después del artículo, al
+    mismo nivel, igual que llegan desde el PDF. Índice y cuerpo recorren lo mismo."""
+    for p in partes:
+        if p["tipo"] == "articulo" and p["partes"]:
+            yield dict(p, partes=[])
+            for h in aplanar(p["partes"]):
+                yield h
+        else:
+            yield p
+
+
+def html_ley_anexa(p, i, nivel):
+    out = ['<section class="ley-anexa" id="%s">' % ancla(p, i),
+           '<h2 class="ley-nombre">%s</h2>' % e(p["rotulo"])]
+    for t in p["parrafos"]:
+        out.append(html_parrafo(t))
+    out.append(html_partes(p["partes"], nivel))   # sus Títulos se ven como los del Código
+    out.append("</section>")
+    return "\n".join(out)
+
+
 def html_division(p, i, nivel):
+    if es_ley_anexa(p):
+        return html_ley_anexa(p, i, nivel)
     h = "h%d" % min(nivel, 4)
     a = ancla(p, i)
     out = ['<section class="division nivel-%d%s" id="%s">'
@@ -184,14 +217,12 @@ _contador = [0]
 
 def html_partes(partes, nivel=2):
     out = []
-    for p in partes:
+    for p in aplanar(partes):
         _contador[0] += 1
         if p["tipo"] == "articulo":
             if p["derogado"] and not MOSTRAR_DEROGADOS:
                 continue
             out.append(html_articulo(p, _contador[0]))
-            if p["partes"]:   # por si un artículo trae partes adentro: no se pierden
-                out.append(html_partes(p["partes"], nivel + 1))
         else:
             out.append(html_division(p, _contador[0], nivel))
     return "\n".join(out)
@@ -207,7 +238,7 @@ def html_indice(partes, con_articulos, nivel=0):
     hijas (p. ej. los Párrafos de un Título) en una lista «i-divs», a lo ancho y con sus
     propios artículos. Así una división nunca queda metida en una columna de artículos."""
     grupos = []   # [clase, [items]] en el orden de la norma
-    for p in partes:
+    for p in aplanar(partes):
         _contador[0] += 1
         a = ancla(p, _contador[0])
         if p["tipo"] == "articulo":
@@ -216,6 +247,10 @@ def html_indice(partes, con_articulos, nivel=0):
             clase = "i-arts"
             item = ('<li class="i-art%s"><a href="#%s">%s</a></li>'
                     % (" i-derogado" if p["derogado"] else "", a, e(rotulo_bonito(p["rotulo"]))))
+        elif es_ley_anexa(p):
+            clase = "i-divs"
+            item = ('<li class="i-div i-ley"><a href="#%s">%s</a>%s</li>'
+                    % (a, e(p["rotulo"]), html_indice(p["partes"], con_articulos, nivel + 1)))
         else:
             clase = "i-divs"
             texto = e(titulo_bonito(p["rotulo"]))

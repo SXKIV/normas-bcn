@@ -60,6 +60,9 @@ a { color: inherit; text-decoration: none; }
 .indice li { margin: 0; }
 .indice .i-div > a { display: block; font-weight: 700; margin-top: 2.5mm; }
 .indice .i-titulo { font-weight: 400; color: var(--suave); }
+.indice .i-ley { margin-top: 5mm; }
+.indice .i-ley > a { font-size: 9.5pt; text-transform: uppercase; letter-spacing: .04em; color: var(--acento);
+  border-bottom: .6pt solid var(--linea); padding-bottom: 1mm; }
 /* artículos en 3 columnas con grid: con inline-block, WeasyPrint falla al dibujar los puntos guía */
 .indice ul.i-arts { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 2%; }
 .indice .i-art { display: block; line-height: 1.6; }
@@ -81,6 +84,13 @@ main p { margin: 0 0 1.6mm; text-align: justify; orphans: 2; widows: 2; }
 .div-rotulo { display: block; font-size: .72em; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
 .div-titulo { display: block; font-weight: 700; }
 .pagina-nueva { break-before: page; }
+
+/* Ley anexa de un DFL (Código Civil, Ley sobre Registro Civil…): separador visible */
+.ley-anexa { margin-top: 12mm; }
+.ley-nombre { string-set: division content(text); break-after: avoid; margin: 0 0 6mm; padding: 4mm 0 3mm;
+  border-top: 1.5pt solid var(--acento); border-bottom: .6pt solid var(--linea);
+  font: 700 13pt/1.3 var(--sans); text-transform: uppercase; letter-spacing: .04em;
+  color: var(--acento); text-align: center; bookmark-level: 1; }
 
 .articulo { margin: 0 0 3.2mm; }
 .articulo > p:first-child { break-after: avoid; }

@@ -32,15 +32,30 @@ class PruebaNormasLargas(unittest.TestCase):
         self.assertEqual([p["tipo"] for p in tit["partes"]], ["parrafo", "parrafo"])
 
     def test_ley_anexa_del_dfl(self):
-        raiz = armar("Artículo 2º.- Fíjase el siguiente texto refundido del Código Civil.",
+        raiz = armar("Artículo 2º.- Fíjase el siguiente texto refundido, coordinado y sistematizado del Código Civil.",
                      "Título I", "DE LAS PERSONAS", "Art. 54. Las personas son...",
+                     "ARTICULO 3º: Fíjase el siguiente texto refundido, coordinado y sistematizado de la Ley sobre Registro Civil.",
+                     "Título I", "DISPOSICIONES GENERALES", "Artículo 1.º Las inscripciones...",
                      "ARTICULOS TRANSITORIOS", "Artículo primero. Mientras...",
-                     "ARTICULO 3º: Fíjase el siguiente texto refundido de la Ley sobre Registro Civil.",
-                     "Título I", "DISPOSICIONES GENERALES", "Artículo 1.º Las inscripciones...")
+                     "ARTICULO 5º Derógase la ley Nº 17.999.")
         self.assertEqual([p["rotulo"] for p in raiz],
-                         ["Artículo 2º", "Título I", "ARTICULOS TRANSITORIOS", "ARTICULO 3º", "Título I"])
+                         ["Artículo 2º", "Código Civil", "ARTICULO 3º", "Ley sobre Registro Civil", "ARTICULO 5º"])
+        registro = raiz[3]
+        self.assertEqual(registro["tipo_bcn"], bcn_pdf.LEY_ANEXA)
+        self.assertEqual([p["rotulo"] for p in registro["partes"]], ["Título I", "ARTICULOS TRANSITORIOS"])
+        self.assertFalse(registro["partes"][0]["transitorio"])
         self.assertFalse(raiz[-1]["transitorio"])
-        self.assertFalse(raiz[-1]["partes"][0]["transitorio"])
+
+    def test_ley_anexa_en_el_html(self):
+        import json_a_pdf
+        raiz = armar("ARTICULO 3º: Fíjase el siguiente texto refundido, coordinado y sistematizado de la Ley sobre Registro Civil.",
+                     "Título I", "DISPOSICIONES GENERALES", "Artículo 1.º Las inscripciones...")
+        json_a_pdf._contador[0] = 0
+        cuerpo = json_a_pdf.html_partes(raiz)
+        json_a_pdf._contador[0] = 0
+        indice = json_a_pdf.html_indice(raiz, True)
+        self.assertIn('<h2 class="ley-nombre">Ley sobre Registro Civil</h2>', cuerpo)
+        self.assertIn('class="i-div i-ley"', indice)
 
     def test_disposiciones_transitorias(self):
         raiz = armar("DISPOSICIONES TRANSITORIAS", "PRIMERA.- Mientras se dictan...",
