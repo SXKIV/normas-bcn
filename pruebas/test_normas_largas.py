@@ -81,6 +81,24 @@ class PruebaNormasLargas(unittest.TestCase):
         self.assertEqual(raiz[0]["titulo"], "DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO Y GOCE")
         self.assertEqual(raiz[0]["partes"][0]["rotulo"], "Título I")
 
+    def test_rotulo_de_division(self):
+        # Ley sobre Impuesto a la Renta (6368): «PARRAFO 6° De las…», «TITULO IV BIS»
+        casos = {"PARRAFO 6° De las normas relativas a la": ("PARRAFO 6°", "De las normas relativas a la"),
+                 "Párrafo 1°": ("Párrafo 1°", ""),
+                 "TITULO IV BIS": ("TITULO IV BIS", ""),
+                 "TITULO IV BIS Ley 21591": ("TITULO IV BIS", "Ley 21591"),
+                 "Título XXII-A": ("Título XXII-A", ""),
+                 "TITULO I DE LAS PERSONAS": ("TITULO I", "DE LAS PERSONAS")}
+        for texto, (rotulo, resto) in casos.items():
+            m = bcn_xml.RE_DIVISION.match(texto)
+            self.assertEqual((m.group("rotulo"), m.group("resto")), (rotulo, resto), texto)
+
+    def test_titulo_bis_no_se_confunde(self):
+        raiz = armar("TITULO IV", "DEL IMPUESTO", "Artículo 58.- Se aplicará...",
+                     "TITULO IV BIS", "DEL IMPUESTO ESPECIAL", "Artículo 64 bis.- Establécese...")
+        self.assertEqual([(p["rotulo"], bcn_pdf.clave(p)) for p in raiz],
+                         [("TITULO IV", "titulo iv"), ("TITULO IV BIS", "titulo iv bis")])
+
     def test_articulo_transitorio_sin_numero(self):
         m = bcn_xml.RE_ROTULO.match("Artículo transitorio.- Se entenderá...")
         self.assertEqual(m.group("rotulo"), "Artículo transitorio")

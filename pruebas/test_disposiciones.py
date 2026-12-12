@@ -51,5 +51,24 @@ class PruebaDisposicionesTransitorias(unittest.TestCase):
         self.assertEqual(arts[1]["parrafos"], ["Reglas especiales para la elección."])
 
 
+XML_PARRAFO = XML.replace(
+    """<EstructuraFuncional transitorio="transitorio" tipoParte="Disposición Transitoria" derogado="no derogado" idParte="10">
+   <Texto>DISPOSICIONES TRANSITORIAS</Texto>""",
+    """<EstructuraFuncional transitorio="no transitorio" tipoParte="Párrafo" derogado="no derogado" idParte="10">
+   <Texto>PARRAFO 6° De las normas relativas a la
+tributación de los grupos empresariales</Texto>""")
+
+
+class PruebaRotuloDivisionXml(unittest.TestCase):
+
+    def test_rotulo_solo_tipo_y_numero(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "muestra.xml")
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(XML_PARRAFO)
+            datos, h_in, h_out = bcn_xml.convertir(ruta, "1")
+        self.assertEqual(datos["partes"][0]["rotulo"], "PARRAFO 6°")
+
+
 if __name__ == "__main__":
     unittest.main()

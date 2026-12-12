@@ -122,6 +122,15 @@ def nombre_ley_anexa(texto):
     nombre = limpio(m.group("nombre"))
     return nombre[:1].upper() + nombre[1:]
 
+# Rótulo de una división: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°»,
+# «§ 2.», «LIBRO PRIMERO», «TITULO IV BIS», «Título XXII-A». Lo que sigue es su nombre.
+NUMERO_DIV = (r"(?:(?:[IVXLCDM]+(?:-[A-Z](?![A-Za-z]))?|(?i:" + ORDINALES + r"|preliminar))\b"
+              r"|\d+(?:\s*[°º])?)"
+              r"(?:\s+(?:bis|BIS|Bis|ter|TER|Ter|qu[áa]ter|QU[ÁA]TER)\b)?\.?")
+RE_DIVISION = re.compile(
+    r"^(?P<rotulo>(?P<tipo>LIBRO|Libro|T[IÍ]TULO|T[íi]tulo|CAP[IÍ]TULO|Cap[íi]tulo|P[AÁ]RRAFO|P[áa]rrafo|"
+    r"SECCI[OÓ]N|Secci[óo]n|§)\s*" + NUMERO_DIV + r")\s*(?:[.\-–—:]+\s*)?(?P<resto>.*)$", re.S)
+
 # ---------- descarga ----------
 
 def leer_clave():
@@ -327,8 +336,15 @@ def convertir_parte(el, entrada):
         # luego el título; si queda más texto, va como párrafos.
         lineas = [limpio(l) for l in (texto or "").split("\n") if l.strip()]
         if lineas:
-            parte["rotulo"] = lineas[0]
-            lineas = lineas[1:]
+            # «PARRAFO 6° De las normas relativas a la» / «TITULO IV BIS Ley 21591»: el rótulo
+            # es solo el tipo y el número; lo demás de esa línea sigue como nombre o texto.
+            m = RE_DIVISION.match(lineas[0])
+            if m and limpio(m.group("resto")):
+                parte["rotulo"] = limpio(m.group("rotulo"))
+                lineas = [limpio(m.group("resto"))] + lineas[1:]
+            else:
+                parte["rotulo"] = lineas[0]
+                lineas = lineas[1:]
         titulo = titulo_meta
         if not titulo and lineas:
             titulo = lineas[0]

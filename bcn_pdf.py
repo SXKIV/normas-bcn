@@ -62,7 +62,7 @@ import re
 import sys
 import unicodedata
 
-from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_ROTULO, RE_ROTULO_DISPOSICION,
+from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_DIVISION, RE_ROTULO, RE_ROTULO_DISPOSICION,
                      URL_NORMA, huella, limpio, nombre_ley_anexa, recorrer)
 
 try:
@@ -86,10 +86,6 @@ RE_NOTA = re.compile(r"^(?P<rotulo>NOTA(?:\s*:?\s*(?:N[°º]\s*)?\d+)?\s*(?:\.\s
 RE_LLAMADO_NOTA = re.compile(r"^(?:VER\s+)?NOTA(?:\s*:?\s*\d+)?\s*(?:\.\s*-|\.|:)?$")
 
 # Divisiones: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°», «§ 2.», «LIBRO PRIMERO»
-NUMERO_DIV = r"(?:[IVXLCDM]+(?:-[A-Z](?![A-Za-z]))?|\d+\s*[°º]?|(?i:" + ORDINALES + r"|preliminar))\b\.?"
-RE_DIVISION = re.compile(
-    r"^(?P<rotulo>(?P<tipo>LIBRO|Libro|T[IÍ]TULO|T[íi]tulo|CAP[IÍ]TULO|Cap[íi]tulo|P[AÁ]RRAFO|P[áa]rrafo|"
-    r"SECCI[OÓ]N|Secci[óo]n|§)\s*" + NUMERO_DIV + r")\s*(?:[.\-–—:]+\s*)?(?P<resto>.*)$", re.S)
 RE_TRANSITORIAS = re.compile(r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b"
                              r"|^(?:Disposici[óo]n(?:es)?|Art[íi]culos?|Normas?)\s+transitori[oa]s?\b")
 RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "otro": 1,
