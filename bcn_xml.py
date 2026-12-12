@@ -79,6 +79,9 @@ TIPOS = {
     "sección": "seccion", "seccion": "seccion",
     "artículo": "articulo", "articulo": "articulo",
     "artículo transitorio": "articulo", "articulo transitorio": "articulo",
+    # Constitución: «PRIMERA.- …», «VIGÉSIMO NOVENA. …» (el grupo que las contiene
+    # también viene como «Disposición Transitoria»; ese queda como división, ver abajo).
+    "disposición transitoria": "articulo", "disposicion transitoria": "articulo",
 }
 
 # "Artículo 1°-", "Artículo 5º.-", "Artículo 6° bis.-", "Art. 1.º",
@@ -87,13 +90,47 @@ ORDINALES = (r"[úu]nico|primero|segundo|tercero|cuarto|quinto|sexto|s[ée]ptimo
              r"noveno|d[ée]cimo|und[ée]cimo|duod[ée]cimo|final")
 RE_ROTULO = re.compile(
     r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
-    r"(?:\d+(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
+    r"(?:(?:\d+(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
     r"(?:\s+(?:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
-    r"(?:\s+transitorio)?)"
-    r"\s*(?:[.\-–—]+\s*)?(?P<resto>.*)$",
+    r"(?:\s+transitorio)?"
+    # «Artículo transitorio.-» (sin número, cuando es el único)
+    r"|(?:transitorio|TRANSITORIO)(?=\s*[.\-–—])))"
+    r"\s*(?:[.:\-–—]+\s*)?(?P<resto>.*)$",
     re.S)
 
+# Rótulo de una «Disposición Transitoria»: el ordinal en mayúsculas al comienzo
+# («PRIMERA.-», «DECIMOPRIMERA.-», «VIGÉSIMO NOVENA.», «QUINCUAGÉSIMA PRIMERA.»).
+_ORDINAL_MAYUS = (r"(?:[ÚU]NIC|PRIMER|SEGUND|TERCER|CUART|QUINT|SEXT|S[ÉE]PTIM|SETIM|OCTAV|NOVEN|"
+                  r"D[ÉE]CIM|UND[ÉE]CIM|DUOD[ÉE]CIM|VIG[ÉE]SIM|TRIG[ÉE]SIM|CUADRAG[ÉE]SIM|"
+                  r"QUINCUAG[ÉE]SIM|SEXAG[ÉE]SIM)[A-ZÁÉÍÓÚÑ]*")
+RE_ROTULO_DISPOSICION = re.compile(
+    r"^(?P<rotulo>" + _ORDINAL_MAYUS + r"(?:\s+" + _ORDINAL_MAYUS + r")?)\s*[.\-–—]+\s*(?P<resto>.*)$",
+    re.S)
+
+
+# Nombre de esa otra ley: «… sistematizado de la Ley sobre Registro Civil.» -> «Ley sobre Registro Civil»
+RE_NOMBRE_REFUNDIDO = re.compile(r"\b(?:sistematizado,?|Apru[ée]base el siguiente texto)\s+(?:del|de\s+la|de)\s+"
+                                 r"(?P<nombre>.+?)[.:]?$", re.I | re.S)
+
+
+def nombre_ley_anexa(texto):
+    """Nombre de la ley que fija un artículo «Fíjase el siguiente texto refundido…»,
+    tal como lo dice ese artículo (con la primera letra en mayúscula)."""
+    m = RE_NOMBRE_REFUNDIDO.search(texto or "")
+    if not m:
+        return None
+    nombre = limpio(m.group("nombre"))
+    return nombre[:1].upper() + nombre[1:]
+
+# Rótulo de una división: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°»,
+# «§ 2.», «LIBRO PRIMERO», «TITULO IV BIS», «Título XXII-A». Lo que sigue es su nombre.
+NUMERO_DIV = (r"(?:(?:[IVXLCDM]+(?:-[A-Z](?![A-Za-z]))?|(?i:" + ORDINALES + r"|preliminar))\b"
+              r"|\d+(?:\s*[°º])?)"
+              r"(?:\s+(?:bis|BIS|Bis|ter|TER|Ter|qu[áa]ter|QU[ÁA]TER)\b)?\.?")
+RE_DIVISION = re.compile(
+    r"^(?P<rotulo>(?P<tipo>LIBRO|Libro|T[IÍ]TULO|T[íi]tulo|CAP[IÍ]TULO|Cap[íi]tulo|P[AÁ]RRAFO|P[áa]rrafo|"
+    r"SECCI[OÓ]N|Secci[óo]n|§)\s*" + NUMERO_DIV + r")\s*(?:[.\-–—:]+\s*)?(?P<resto>.*)$", re.S)
 
 # ---------- descarga ----------
 
@@ -255,7 +292,8 @@ def convertir_parte(el, entrada):
     entrada.append(texto)
     sub = hijo(el, "EstructurasFuncionales")
     hijos = sub.findall("{*}EstructuraFuncional") if sub is not None else []
-    if tipo == "articulo" and hijos and not RE_ROTULO.match(limpio(texto)):
+    re_rotulo = RE_ROTULO_DISPOSICION if "disposici" in tipo_bcn.lower() else RE_ROTULO
+    if tipo == "articulo" and hijos and not re_rotulo.match(limpio(texto)):
         # BCN marca a veces como «Artículo Transitorio» el grupo que contiene a los
         # transitorios (texto «ARTICULOS TRANSITORIOS», con los artículos adentro):
         # es una división, no un artículo.
@@ -280,14 +318,17 @@ def convertir_parte(el, entrada):
     if tipo == "articulo":
         parrafos = unir_parrafos(texto)
         if parrafos:
-            m = RE_ROTULO.match(parrafos[0])
+            m = re_rotulo.match(parrafos[0])
             if m:
                 parte["rotulo"] = limpio(m.group("rotulo"))
                 resto = limpio(m.group("resto"))
                 parrafos = ([resto] if resto else []) + parrafos[1:]
         if not parte["rotulo"]:
-            base = "Artículo"
-            parte["rotulo"] = limpio("%s %s%s" % (base, nombre, " transitorio" if parte["transitorio"] else ""))
+            if re_rotulo is RE_ROTULO_DISPOSICION and nombre:
+                parte["rotulo"] = nombre   # «CUADRAGÉSIMA PRIMERA», como las demás
+            else:
+                base = "Artículo"
+                parte["rotulo"] = limpio("%s %s%s" % (base, nombre, " transitorio" if parte["transitorio"] else ""))
         if parte["derogado"] and parrafos and re.fullmatch(r"DEROGADO[.\-\s]*", parrafos[0], re.I):
             parrafos = []
         parte["parrafos"] = parrafos
@@ -296,8 +337,15 @@ def convertir_parte(el, entrada):
         # luego el título; si queda más texto, va como párrafos.
         lineas = [limpio(l) for l in (texto or "").split("\n") if l.strip()]
         if lineas:
-            parte["rotulo"] = lineas[0]
-            lineas = lineas[1:]
+            # «PARRAFO 6° De las normas relativas a la» / «TITULO IV BIS Ley 21591»: el rótulo
+            # es solo el tipo y el número; lo demás de esa línea sigue como nombre o texto.
+            m = RE_DIVISION.match(lineas[0])
+            if m and limpio(m.group("resto")):
+                parte["rotulo"] = limpio(m.group("rotulo"))
+                lineas = [limpio(m.group("resto"))] + lineas[1:]
+            else:
+                parte["rotulo"] = lineas[0]
+                lineas = lineas[1:]
         titulo = titulo_meta
         if not titulo and lineas:
             titulo = lineas[0]
@@ -311,6 +359,13 @@ def convertir_parte(el, entrada):
 
     for h in hijos:
         parte["partes"].append(convertir_parte(h, entrada))
+    # «Artículo 3º.- Fíjase el siguiente texto refundido … de la Ley sobre Registro Civil»
+    # trae adentro esa ley como «Doble Articulado»: se rotula con el nombre de la ley.
+    if tipo == "articulo" and parte["parrafos"]:
+        nombre_ley = nombre_ley_anexa(parte["parrafos"][0])
+        for h in parte["partes"]:
+            if nombre_ley and h["tipo_bcn"].lower() == "doble articulado":
+                h["rotulo"] = nombre_ley
     return parte
 
 

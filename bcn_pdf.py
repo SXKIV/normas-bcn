@@ -62,8 +62,8 @@ import re
 import sys
 import unicodedata
 
-from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_ROTULO, URL_NORMA,
-                     huella, limpio, recorrer)
+from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_DIVISION, RE_ROTULO, RE_ROTULO_DISPOSICION,
+                     URL_NORMA, huella, limpio, nombre_ley_anexa, recorrer)
 
 try:
     import pdfplumber
@@ -86,13 +86,21 @@ RE_NOTA = re.compile(r"^(?P<rotulo>NOTA(?:\s*:?\s*(?:N[°º]\s*)?\d+)?\s*(?:\.\s
 RE_LLAMADO_NOTA = re.compile(r"^(?:VER\s+)?NOTA(?:\s*:?\s*\d+)?\s*(?:\.\s*-|\.|:)?$")
 
 # Divisiones: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°», «§ 2.», «LIBRO PRIMERO»
-NUMERO_DIV = r"(?:[IVXLCDM]+|\d+\s*[°º]?|(?i:" + ORDINALES + r"|preliminar))\b\.?"
-RE_DIVISION = re.compile(
-    r"^(?P<rotulo>(?P<tipo>LIBRO|Libro|T[IÍ]TULO|T[íi]tulo|CAP[IÍ]TULO|Cap[íi]tulo|P[AÁ]RRAFO|P[áa]rrafo|"
-    r"SECCI[OÓ]N|Secci[óo]n|§)\s*" + NUMERO_DIV + r")\s*(?:[.\-–—:]+\s*)?(?P<resto>.*)$", re.S)
 RE_TRANSITORIAS = re.compile(r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b"
                              r"|^(?:Disposici[óo]n(?:es)?|Art[íi]culos?|Normas?)\s+transitori[oa]s?\b")
-RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "otro": 1}
+RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "otro": 1,
+         "encabezado": 2.5, "subtitulo": 5}
+
+# Artículo de un DFL que fija el texto de otra ley («ARTICULO 3º: Fíjase el siguiente texto
+# refundido, coordinado y sistematizado de la Ley sobre Registro Civil»). Lo que sigue es
+# otra ley: sus divisiones van en la raíz y sus transitorios no siguen a los anteriores.
+LEY_ANEXA = "Texto refundido"   # tipo_bcn de la división que contiene una ley anexa
+RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*(?:F[íi]jase|Apru[ée]base) el siguiente texto\b", re.I)
+
+# Subtítulo sin número dentro de un Capítulo («Ministros de Estado», «Gobierno y
+# Administración Regional»): párrafo corto de una o dos líneas, sin punto final, justo
+# antes de un artículo o una división.
+RE_SUBTITULO = re.compile(r"^(?!.*DEROGAD)[A-ZÁÉÍÓÚÑ][^.;:,]{2,120}$")
 TIPO_DIV = {"libro": "libro", "titulo": "titulo", "título": "titulo", "capitulo": "capitulo",
             "capítulo": "capitulo", "parrafo": "parrafo", "párrafo": "parrafo",
             "seccion": "seccion", "sección": "seccion", "§": "parrafo"}
@@ -106,8 +114,13 @@ RE_PROMULGACION = re.compile(r"^(?:Y por cuanto|Por cuanto|Habi[ée]ndose cumpli
 # Anotación al margen: «Ley 20715 / Art. 1 Nº 1 a) / D.O. 13.12.2013»
 RE_DIARIO = re.compile(r"\bD\.\s?O\.\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
 RE_NORMA_MOD = re.compile(
-    r"^(?:LEY|Ley|DL|D\.L\.|DFL|D\.F\.L\.|DTO|Dto\.|DS|D\.S\.|Decreto|DECRETO|"
-    r"Resoluci[óo]n|RESOLUCI[OÓ]N|Auto Acordado|AUTO ACORDADO)\b")
+    r"^(?:LEY|Ley|L\.|DL|D\.L\.|DFL|D\.F\.L\.|DTO|Dto\.|DS|D\.S\.|Decreto|DECRETO|CPR|"
+    r"Resoluci[óo]n|RESOLUCI[OÓ]N|Auto Acordado|AUTO ACORDADO)(?:\b|(?<=\.))")
+# Norma y detalle dentro del texto de la anotación, aunque vengan en la misma línea
+# («LEY N° 20.050 Art. / 1° N° 33 D.O. / 26.08.2005», «L. 19.585 / Art. 1º, Nº 30»)
+RE_NORMA_DETALLE = re.compile(
+    r"^(?P<norma>(?:LEY|Ley|L\.|DL|D\.L\.|DFL|D\.F\.L\.|DTO|Dto\.|DS|D\.S\.|Decreto|DECRETO)"
+    r"\s*(?:N[°º]\s*)?\d[\d.\-]*(?:/\d+)?|CPR)(?:\s*,?\s+(?P<detalle>.+?))?\s*(?:D\.\s?O\..*)?$")
 
 MESES = {m: i + 1 for i, m in enumerate(
     "ene feb mar abr may jun jul ago sep oct nov dic".split())}
@@ -304,16 +317,22 @@ def armar_parrafos(lineas):
     for l in lineas:
         por_pagina[l.pagina].append(l)
     izquierda, interlinea = {}, {}
+    # Margen izquierdo común a todo el documento: en una página llena de
+    # «Art. 107. Derogado.» (todas con sangría) la más común sería la sangría.
+    general = collections.Counter(round(l.x0) for l in lineas).most_common(1)[0][0] if lineas else 0
     for pag, ls in por_pagina.items():
         xs = sorted(l.x0 for l in ls)
-        izquierda[pag] = collections.Counter(round(x) for x in xs).most_common(1)[0][0]
+        izquierda[pag] = min(general, collections.Counter(round(x) for x in xs).most_common(1)[0][0])
         saltos = [b.top - a.top for a, b in zip(ls, ls[1:]) if b.top > a.top]
         interlinea[pag] = sorted(saltos)[len(saltos) // 2] if saltos else 12
     parrafos, actual, anterior = [], [], None
     for l in lineas:
         sangria = l.x0 - izquierda[l.pagina] > 3
+        # Un espacio mayor separa párrafos solo si la línea anterior cerró la frase: Ley
+        # Chile deja líneas en blanco a mitad de un inciso para hacer sitio al margen.
         separado = (anterior is not None and anterior.pagina == l.pagina
-                    and l.top - anterior.top > interlinea[l.pagina] * 1.45)
+                    and l.top - anterior.top > interlinea[l.pagina] * 1.45
+                    and re.search(r"[.:;]\W*$", anterior.texto))
         # «NOTA: 2.-» puede venir sin sangría: siempre abre párrafo, y lo que sigue también
         nota = RE_LLAMADO_NOTA.match(l.texto) and not l.texto.startswith("VER")
         tras_nota = anterior is not None and RE_LLAMADO_NOTA.match(anterior.texto)
@@ -351,19 +370,29 @@ def estructurar(parrafos):
     transitorios = False
     en_promulgacion = False
     esperando_titulo = None
+    titulo_abierto = None  # división cuyo título en mayúsculas puede seguir en otra línea
     dueno = {}           # id(Linea) -> parte (o None si es encabezado/promulgación)
     notas_encabezado = []
+    grupos_trans = set()  # id() de las divisiones «DISPOSICIONES TRANSITORIAS»
+    estilos_ley = set()   # cómo escribe sus artículos la ley anexa en curso («mayus» / «otro»)
 
     def agregar(parte):
         (pila[-1][1]["partes"] if pila else raiz).append(parte)
 
-    for par in parrafos:
+    def abre_parte(par):
+        t = par["texto"] if par else ""
+        return bool(RE_ROTULO.match(t) or (len(t) < 250 and RE_DIVISION.match(t))
+                    or (transitorios and RE_ROTULO_DISPOSICION.match(t)))
+
+    for i, par in enumerate(parrafos):
         t = par["texto"]
-        es_art = RE_ROTULO.match(t)
+        # En la zona de transitorios, «PRIMERA.-», «VIGÉSIMO NOVENA.» también son rótulos
+        es_art = RE_ROTULO.match(t) or (transitorios and RE_ROTULO_DISPOSICION.match(t))
         es_div = RE_DIVISION.match(t) if len(t) < 250 else None
         es_trans = RE_TRANSITORIAS.match(t) if len(t) < 120 else None
         es_nota = RE_NOTA.match(t)
         actual = None
+        seguia_titulo, titulo_abierto = titulo_abierto, None
 
         if en_promulgacion:
             promulgacion.append(t)
@@ -384,26 +413,62 @@ def estructurar(parrafos):
         elif es_trans and not es_art:
             transitorios = True
             div = nueva_parte("otro", t, transitorio=True, tipo_bcn=t)
-            pila = [(RANGO["otro"], div)]
-            raiz.append(div)
+            # dentro de una ley anexa del DFL, los transitorios son de esa ley
+            base = [pila[0]] if pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA else []
+            (base[0][1]["partes"] if base else raiz).append(div)
+            pila = base + [(RANGO["otro"], div)]
+            grupos_trans.add(id(div))
             articulo = nota = esperando_titulo = None
             actual = div
         elif es_div and not es_art:
-            tipo = TIPO_DIV.get(plano(es_div.group("tipo")), "otro")
+            tipo = TIPO_DIV.get(plano(es_div.group("tipo")) or es_div.group("tipo"), "otro")
             div = nueva_parte(tipo, limpio(es_div.group("rotulo")), limpio(es_div.group("resto")) or None,
                               transitorio=transitorios, tipo_bcn=es_div.group("tipo"))
             div["nombre"] = limpio(es_div.group("rotulo")[len(es_div.group("tipo")):]) or None
             rango = RANGO[tipo]
-            while pila and pila[-1][0] >= rango and pila[-1][1]["tipo"] != "otro":
+            while pila and pila[-1][0] >= rango and id(pila[-1][1]) not in grupos_trans:
                 pila.pop()
             agregar(div)
             pila.append((rango, div))
             articulo = nota = None
             esperando_titulo = div if not div["titulo"] else None
             actual = div
+        elif es_art and RE_TEXTO_REFUNDIDO.match(es_art.group("resto")):
+            # «ARTICULO 3º: Fíjase el siguiente texto refundido ... de la Ley sobre Registro
+            # Civil»: lo que sigue es otra ley, que empieza en la raíz y sin transitorios.
+            articulo = nueva_parte("articulo", limpio(es_art.group("rotulo")), tipo_bcn="Artículo")
+            articulo["nombre"] = nombre_de_rotulo(articulo["rotulo"])
+            articulo["parrafos"].append(limpio(es_art.group("resto")))
+            pila, transitorios = [], False
+            raiz.append(articulo)
+            # La ley anexa va en una división propia, con el nombre que da el artículo, para
+            # que se distinga en el índice y en el cuerpo. Nada la cierra salvo otra igual.
+            nombre = nombre_ley_anexa(articulo["parrafos"][0])
+            if nombre:
+                ley = nueva_parte("otro", nombre, tipo_bcn=LEY_ANEXA)
+                estilos_ley.clear()
+                raiz.append(ley)
+                pila = [(-1, ley)]
+            nota = esperando_titulo = None
+            actual = articulo
+        elif es_art and pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA and \
+                es_art.group("rotulo").startswith("ARTICULO ") and \
+                (raiz[-2]["rotulo"] or "").startswith("ARTICULO ") and estilos_ley == {"otro"}:
+            # «ARTICULO 5º» en mayúsculas, como el que abrió la ley anexa, cuando esa ley
+            # escribe sus artículos de otra forma («Art. 5.º»): vuelve al DFL
+            articulo = nueva_parte("articulo", limpio(es_art.group("rotulo")), tipo_bcn="Artículo")
+            articulo["nombre"] = nombre_de_rotulo(articulo["rotulo"])
+            if limpio(es_art.group("resto")):
+                articulo["parrafos"].append(limpio(es_art.group("resto")))
+            pila, transitorios = [], False
+            raiz.append(articulo)
+            nota = esperando_titulo = None
+            actual = articulo
         elif es_art:
             rotulo = limpio(es_art.group("rotulo"))
             trans = transitorios or "transitorio" in rotulo.lower()
+            if pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA:
+                estilos_ley.add("mayus" if rotulo.startswith("ARTICULO ") else "otro")
             articulo = nueva_parte("articulo", rotulo, transitorio=trans,
                                    tipo_bcn="Artículo Transitorio" if trans else "Artículo")
             articulo["nombre"] = nombre_de_rotulo(rotulo)
@@ -417,6 +482,37 @@ def estructurar(parrafos):
             esperando_titulo["titulo"] = t
             actual = esperando_titulo
             esperando_titulo = None
+            titulo_abierto = actual if t.isupper() else None
+        elif (seguia_titulo is not None and len(par["lineas"]) == 1 and t.isupper()
+              and RE_SUBTITULO.match(t) and not abre_parte(par)):
+            # «DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO» / «Y GOCE»: el título sigue
+            seguia_titulo["titulo"] = limpio(seguia_titulo["titulo"] + " " + t)
+            actual = seguia_titulo
+        elif (pila and len(par["lineas"]) == 1 and t.isupper() and RE_SUBTITULO.match(t)
+              and i + 2 < len(parrafos) and len(parrafos[i + 1]["lineas"]) <= 3
+              and len(parrafos[i + 1]["texto"]) < 200 and not re.search(r"[.;:]$", parrafos[i + 1]["texto"])
+              and not abre_parte(parrafos[i + 1]) and abre_parte(parrafos[i + 2])):
+            # Encabezado sin número con su nombre debajo («PRIMERA CATEGORIA» / «De las rentas
+            # del capital…»): agrupa los Párrafos que siguen, hasta otro igual o un Título.
+            while pila and pila[-1][0] >= RANGO["encabezado"] and id(pila[-1][1]) not in grupos_trans:
+                pila.pop()
+            div = nueva_parte("otro", t, transitorio=transitorios, tipo_bcn="Subtítulo")
+            agregar(div)
+            pila.append((RANGO["encabezado"], div))
+            articulo = nota = None
+            esperando_titulo = div
+            actual = div
+        elif (pila and len(par["lineas"]) <= 2 and RE_SUBTITULO.match(t)
+              and not RE_PROMULGACION.match(t)
+              and abre_parte(parrafos[i + 1] if i + 1 < len(parrafos) else None)):
+            # Subtítulo sin número («Ministros de Estado»): división dentro del Capítulo
+            while pila and pila[-1][0] >= RANGO["subtitulo"]:
+                pila.pop()
+            div = nueva_parte("otro", t, transitorio=transitorios, tipo_bcn="Subtítulo")
+            agregar(div)
+            pila.append((RANGO["subtitulo"], div))
+            articulo = nota = None
+            actual = div
         elif nota is not None:
             nota["parrafos"].append(t)
             actual = articulo or (pila[-1][1] if pila else ENCABEZADO)
@@ -465,7 +561,7 @@ def armar_anotaciones(margen):
             # una anotación sin «D.O.» que quedó cortada (por espacio o por cambio de página)
             # sigue en la próxima línea del margen, salvo que esa empiece otra anotación
             incompleta = actual and RE_NORMA_MOD.match(actual[0].texto) and \
-                not any(RE_DIARIO.search(x.texto) for x in actual)
+                not RE_DIARIO.search(" ".join(x.texto for x in actual))
             if not (incompleta and not RE_NORMA_MOD.match(l.texto) and not RE_LLAMADO_NOTA.match(l.texto)):
                 cerrar()
         if RE_LLAMADO_NOTA.match(l.texto):
@@ -477,7 +573,8 @@ def armar_anotaciones(margen):
             actual.append(l)
         else:
             actual.append(l)
-            if RE_DIARIO.search(l.texto):
+            # «D.O.» y la fecha pueden venir en líneas distintas
+            if RE_DIARIO.search(" ".join(x.texto for x in actual)):
                 cerrar()
         anterior = l
     cerrar()
@@ -493,11 +590,10 @@ def armar_anotaciones(margen):
                 pass
         # norma y detalle solo si la primera línea es la norma y hay al menos una de detalle;
         # la de D.O., si está, va al final
-        hasta = len(ls) - 1 if (m and RE_DIARIO.match(ls[-1].texto)) else len(ls)
-        if (m is None or hasta == len(ls) - 1) and hasta >= 2 and RE_NORMA_MOD.match(ls[0].texto) \
-                and not any(RE_DIARIO.search(l.texto) for l in ls[:hasta]):
-            mod["norma"] = ls[0].texto
-            mod["detalle"] = limpio(" ".join(l.texto for l in ls[1:hasta]))
+        nd = RE_NORMA_DETALLE.match(texto)
+        if nd and not RE_DIARIO.search(nd.group("detalle") or ""):
+            mod["norma"] = limpio(nd.group("norma"))
+            mod["detalle"] = limpio(nd.group("detalle")) or None
         salida.append((ls[0], mod))
     return salida, llamados
 
