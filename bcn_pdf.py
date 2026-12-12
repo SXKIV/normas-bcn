@@ -89,13 +89,13 @@ RE_LLAMADO_NOTA = re.compile(r"^(?:VER\s+)?NOTA(?:\s*:?\s*\d+)?\s*(?:\.\s*-|\.|:
 RE_TRANSITORIAS = re.compile(r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b"
                              r"|^(?:Disposici[óo]n(?:es)?|Art[íi]culos?|Normas?)\s+transitori[oa]s?\b")
 RANGO = {"libro": 0, "titulo": 1, "capitulo": 2, "parrafo": 3, "seccion": 4, "otro": 1,
-         "subtitulo": 5}
+         "encabezado": 2.5, "subtitulo": 5}
 
 # Artículo de un DFL que fija el texto de otra ley («ARTICULO 3º: Fíjase el siguiente texto
 # refundido, coordinado y sistematizado de la Ley sobre Registro Civil»). Lo que sigue es
 # otra ley: sus divisiones van en la raíz y sus transitorios no siguen a los anteriores.
 LEY_ANEXA = "Texto refundido"   # tipo_bcn de la división que contiene una ley anexa
-RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*F[íi]jase el siguiente texto refundido", re.I)
+RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*(?:F[íi]jase|Apru[ée]base) el siguiente texto\b", re.I)
 
 # Subtítulo sin número dentro de un Capítulo («Ministros de Estado», «Gobierno y
 # Administración Regional»): párrafo corto de una o dos líneas, sin punto final, justo
@@ -374,6 +374,7 @@ def estructurar(parrafos):
     dueno = {}           # id(Linea) -> parte (o None si es encabezado/promulgación)
     notas_encabezado = []
     grupos_trans = set()  # id() de las divisiones «DISPOSICIONES TRANSITORIAS»
+    estilos_ley = set()   # cómo escribe sus artículos la ley anexa en curso («mayus» / «otro»)
 
     def agregar(parte):
         (pila[-1][1]["partes"] if pila else raiz).append(parte)
@@ -445,14 +446,16 @@ def estructurar(parrafos):
             nombre = nombre_ley_anexa(articulo["parrafos"][0])
             if nombre:
                 ley = nueva_parte("otro", nombre, tipo_bcn=LEY_ANEXA)
+                estilos_ley.clear()
                 raiz.append(ley)
                 pila = [(-1, ley)]
             nota = esperando_titulo = None
             actual = articulo
         elif es_art and pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA and \
                 es_art.group("rotulo").startswith("ARTICULO ") and \
-                (raiz[-2]["rotulo"] or "").startswith("ARTICULO "):
-            # «ARTICULO 5º» en mayúsculas, como el que abrió la ley anexa: vuelve al DFL
+                (raiz[-2]["rotulo"] or "").startswith("ARTICULO ") and estilos_ley == {"otro"}:
+            # «ARTICULO 5º» en mayúsculas, como el que abrió la ley anexa, cuando esa ley
+            # escribe sus artículos de otra forma («Art. 5.º»): vuelve al DFL
             articulo = nueva_parte("articulo", limpio(es_art.group("rotulo")), tipo_bcn="Artículo")
             articulo["nombre"] = nombre_de_rotulo(articulo["rotulo"])
             if limpio(es_art.group("resto")):
@@ -464,6 +467,8 @@ def estructurar(parrafos):
         elif es_art:
             rotulo = limpio(es_art.group("rotulo"))
             trans = transitorios or "transitorio" in rotulo.lower()
+            if pila and pila[0][1]["tipo_bcn"] == LEY_ANEXA:
+                estilos_ley.add("mayus" if rotulo.startswith("ARTICULO ") else "otro")
             articulo = nueva_parte("articulo", rotulo, transitorio=trans,
                                    tipo_bcn="Artículo Transitorio" if trans else "Artículo")
             articulo["nombre"] = nombre_de_rotulo(rotulo)
@@ -483,6 +488,20 @@ def estructurar(parrafos):
             # «DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO» / «Y GOCE»: el título sigue
             seguia_titulo["titulo"] = limpio(seguia_titulo["titulo"] + " " + t)
             actual = seguia_titulo
+        elif (pila and len(par["lineas"]) == 1 and t.isupper() and RE_SUBTITULO.match(t)
+              and i + 2 < len(parrafos) and len(parrafos[i + 1]["lineas"]) <= 3
+              and len(parrafos[i + 1]["texto"]) < 200 and not re.search(r"[.;:]$", parrafos[i + 1]["texto"])
+              and not abre_parte(parrafos[i + 1]) and abre_parte(parrafos[i + 2])):
+            # Encabezado sin número con su nombre debajo («PRIMERA CATEGORIA» / «De las rentas
+            # del capital…»): agrupa los Párrafos que siguen, hasta otro igual o un Título.
+            while pila and pila[-1][0] >= RANGO["encabezado"] and id(pila[-1][1]) not in grupos_trans:
+                pila.pop()
+            div = nueva_parte("otro", t, transitorio=transitorios, tipo_bcn="Subtítulo")
+            agregar(div)
+            pila.append((RANGO["encabezado"], div))
+            articulo = nota = None
+            esperando_titulo = div
+            actual = div
         elif (pila and len(par["lineas"]) <= 2 and RE_SUBTITULO.match(t)
               and not RE_PROMULGACION.match(t)
               and abre_parte(parrafos[i + 1] if i + 1 < len(parrafos) else None)):

@@ -111,10 +111,11 @@ los artículos normalmente solo tienen `parrafos`.
 - Desde el PDF no hay `id_parte`, `fecha_version` por parte ni `materias`: quedan `null` o vacíos.
   `tipo_bcn` es la palabra con que empieza la división en el PDF («TITULO», «Párrafo»).
   Un subtítulo sin número dentro de un Capítulo («Ministros de Estado») queda `tipo` `otro`
-  con `tipo_bcn` «Subtítulo». Las disposiciones transitorias de la Constitución («PRIMERA.-»)
+  con `tipo_bcn` «Subtítulo». Si es una línea en mayúsculas con su nombre debajo
+  («PRIMERA CATEGORIA» / «De las rentas del capital…»), agrupa los Párrafos que siguen. Las disposiciones transitorias de la Constitución («PRIMERA.-»)
   son artículos con `transitorio: true` y rótulo «PRIMERA».
-- Ley anexa de un DFL («ARTICULO 3º: Fíjase el siguiente texto refundido … de la Ley sobre
-  Registro Civil»): desde el PDF, después de ese artículo va una división `otro` con `tipo_bcn`
+- Ley anexa de un DFL o DL («ARTICULO 3º: Fíjase el siguiente texto refundido … de la Ley sobre
+  Registro Civil», «Apruébase el siguiente texto de la Ley sobre Impuesto a la Renta»): desde el PDF, después de ese artículo va una división `otro` con `tipo_bcn`
   «Texto refundido» y `rotulo` «Ley sobre Registro Civil», que contiene toda esa ley. Desde el
   XML viene dentro del artículo como «Doble Articulado», con el mismo `rotulo`.
 - Al fusionar con el JSON del XML, se empareja por rótulo («6° bis» = «6 bis») y por si es

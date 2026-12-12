@@ -110,7 +110,8 @@ RE_ROTULO_DISPOSICION = re.compile(
 
 
 # Nombre de esa otra ley: «… sistematizado de la Ley sobre Registro Civil.» -> «Ley sobre Registro Civil»
-RE_NOMBRE_REFUNDIDO = re.compile(r"\bsistematizado,?\s+(?:del|de\s+la|de)\s+(?P<nombre>.+?)[.:]?$", re.I | re.S)
+RE_NOMBRE_REFUNDIDO = re.compile(r"\b(?:sistematizado,?|Apru[ée]base el siguiente texto)\s+(?:del|de\s+la|de)\s+"
+                                 r"(?P<nombre>.+?)[.:]?$", re.I | re.S)
 
 
 def nombre_ley_anexa(texto):

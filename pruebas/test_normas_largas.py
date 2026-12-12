@@ -99,6 +99,25 @@ class PruebaNormasLargas(unittest.TestCase):
         self.assertEqual([(p["rotulo"], bcn_pdf.clave(p)) for p in raiz],
                          [("TITULO IV", "titulo iv"), ("TITULO IV BIS", "titulo iv bis")])
 
+    def test_ley_renta(self):
+        # DL 824: «Apruébase el siguiente texto…», artículos «ARTICULO 2°» propios de la ley
+        # y «PRIMERA CATEGORIA» / «De las rentas…» agrupando Párrafos.
+        raiz = armar("ARTICULO 1°.- Apruébase el siguiente texto de la Ley sobre Impuesto a la Renta.",
+                     "TITULO I", "Normas Generales", "ARTICULO 1°.- Establécese...", "ARTICULO 2°.- Para...",
+                     "TITULO II", "Del impuesto cedular por categorías", "ARTICULO 19°.- Las normas...",
+                     "PRIMERA CATEGORIA", "De las rentas del capital y de las empresas\ncomerciales, industriales",
+                     "Párrafo 1°", "De los contribuyentes", "ARTICULO 20°.- Establécese...",
+                     "Párrafo 2°", "De los pequeños contribuyentes", "ARTICULO 22°.- Los...",
+                     "SEGUNDA CATEGORIA", "De las rentas del trabajo", "PARRAFO 1°", "De la materia",
+                     "ARTICULO 42°.- Se aplicará...")
+        self.assertEqual([p["rotulo"] for p in raiz], ["ARTICULO 1°", "Ley sobre Impuesto a la Renta"])
+        titulo2 = raiz[1]["partes"][1]
+        cats = [p for p in titulo2["partes"] if p["tipo"] == "otro"]
+        self.assertEqual([(c["rotulo"], c["titulo"]) for c in cats],
+                         [("PRIMERA CATEGORIA", "De las rentas del capital y de las empresas comerciales, industriales"),
+                          ("SEGUNDA CATEGORIA", "De las rentas del trabajo")])
+        self.assertEqual([p["rotulo"] for p in cats[0]["partes"]], ["Párrafo 1°", "Párrafo 2°"])
+
     def test_articulo_transitorio_sin_numero(self):
         m = bcn_xml.RE_ROTULO.match("Artículo transitorio.- Se entenderá...")
         self.assertEqual(m.group("rotulo"), "Artículo transitorio")
