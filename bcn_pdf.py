@@ -75,6 +75,7 @@ RE_DESCARTE = [re.compile(r, re.I) for r in LINEAS_DESCARTADAS]
 # Ficha del comienzo del PDF (en Helvetica, antes del texto en Courier):
 #   Ley 18010 / título / organismo / «Publicación: 27-JUN-1981 | Promulgación: 23-JUN-1981» /
 #   «Versión: Última Versión De : 04-JUN-2025» / «Ultima Modificación: ...» / «Url Corta: ...»
+#   (otras descargas dicen «Fecha Publicación», «Fecha Promulgación», «Tipo Versión»)
 RE_CAMPO_FICHA = re.compile(r"^(?P<campo>[A-ZÁÉÍÓÚ][\wáéíóúñ ]{2,30}?)\s*:\s*(?P<valor>.*)$")
 FUENTE_TEXTO = "Courier"   # tipografía del texto de la norma
 
@@ -235,7 +236,9 @@ def leer_ficha(lineas):
         for trozo in l.texto.split("|"):
             m = RE_CAMPO_FICHA.match(trozo.strip())
             if m:
-                ficha[plano(m.group("campo")).strip()] = m.group("valor").strip()
+                # «Publicación» y «Fecha Publicación», «Versión» y «Tipo Versión» son lo mismo
+                campo = re.sub(r"^(?:fecha|tipo)\s+", "", plano(m.group("campo")).strip())
+                ficha[campo] = m.group("valor").strip()
     return ficha
 
 
