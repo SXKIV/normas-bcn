@@ -13,7 +13,7 @@ Uso (en la Terminal, desde esta carpeta):
   python bcn_xml.py 29438 --rehacer               vuelve a bajarla aunque ya esté guardada
   python bcn_xml.py 29438 --antiguo               usa la dirección antigua (obtxml), sin clave
   python bcn_xml.py 29438 --api                   fuerza la API nueva aunque USAR_DIRECCION_ANTIGUA = True
-  (Por ahora USAR_DIRECCION_ANTIGUA = True: sin --api se usa la dirección antigua.)
+  (Por defecto USAR_DIRECCION_ANTIGUA = False: se usa la API nueva con la clave de .env.)
   python bcn_xml.py --archivo datos/xml/29438.xml usa un XML que ya tienes (no gasta consultas)
 
 Antes de usar la API: crea un archivo llamado .env en esta carpeta con una sola línea:
@@ -34,8 +34,8 @@ URL_API = "https://www.bcn.cl/leychile/api/v1/servicio/7/"
 PARAMETRO_NORMA = "idNorma"       # nombre del parámetro de /servicio/7/ para la norma
 # Dirección antigua, sin clave (puede dejar de funcionar en cualquier momento)
 URL_ANTIGUA = "https://www.leychile.cl/Consulta/obtxml?opt=7&idNorma={id}"
-# Mientras BCN no apruebe la API Key, se usa la dirección antigua por defecto.
-# Cuando la aprueben, cambia True por False (o usa --api para probar antes).
+# Por defecto se usa la API nueva con la clave de .env (False).
+# Si la API falla o no hay clave, cambia a True o usa --antiguo.
 USAR_DIRECCION_ANTIGUA = False
 
 URL_NORMA = "https://www.bcn.cl/leychile/navegar?idNorma={id}"
