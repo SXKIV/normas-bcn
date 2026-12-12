@@ -33,7 +33,7 @@ PDF de Ley Chile ──► bcn_pdf.py ──► notas y anotaciones ──► da
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate      Mac/Linux: source .venv/bin/activate
-pip install weasyprint pdfplumber
+pip install -r requirements.txt
 ```
 
 En Windows, WeasyPrint necesita además GTK: sigue la guía de instalación de WeasyPrint para
@@ -73,6 +73,9 @@ Ley 18010 — ESTABLECE NORMAS PARA LAS OPERACIONES DE CREDITO ...
 El segundo deja `salida/Ley_18010.pdf` y `salida/Ley_18010.html` (el HTML también se lee bien en el celular).
 
 Sin conexión, o para ver cómo funciona: `python bcn_xml.py --archivo pruebas/ley18010_muestra.xml`.
+
+Prueba automática (sin red): `python -m unittest discover pruebas`. Revisa que las muestras
+XML y PDF den `revisión: OK` y 6 artículos permanentes + 2 transitorios.
 
 ## Paso 2b. Agregar las notas y anotaciones del PDF
 
