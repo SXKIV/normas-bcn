@@ -197,23 +197,36 @@ def html_partes(partes, nivel=2):
     return "\n".join(out)
 
 
+def rotulo_bonito(rotulo):
+    """«ARTICULO 1°» -> «Artículo 1°» (solo para el índice; el cuerpo conserva el texto de BCN)."""
+    return re.sub(r"^ART[ÍI]CULO\b", "Artículo", rotulo or "")
+
+
 def html_indice(partes, con_articulos, nivel=0):
-    items = []
+    """Los artículos seguidos van en una lista «i-arts» (en 3 columnas) y las divisiones
+    hijas (p. ej. los Párrafos de un Título) en una lista «i-divs», a lo ancho y con sus
+    propios artículos. Así una división nunca queda metida en una columna de artículos."""
+    grupos = []   # [clase, [items]] en el orden de la norma
     for p in partes:
         _contador[0] += 1
         a = ancla(p, _contador[0])
         if p["tipo"] == "articulo":
             if not con_articulos or (p["derogado"] and not MOSTRAR_DEROGADOS):
                 continue
-            items.append('<li class="i-art%s"><a href="#%s">%s</a></li>'
-                         % (" i-derogado" if p["derogado"] else "", a, e(p["rotulo"])))
+            clase = "i-arts"
+            item = ('<li class="i-art%s"><a href="#%s">%s</a></li>'
+                    % (" i-derogado" if p["derogado"] else "", a, e(rotulo_bonito(p["rotulo"]))))
         else:
-            sub = html_indice(p["partes"], con_articulos, nivel + 1)
+            clase = "i-divs"
             texto = e(titulo_bonito(p["rotulo"]))
             if titulo_sin_rotulo(p):
                 texto += ' <span class="i-titulo">%s</span>' % e(titulo_sin_rotulo(p))
-            items.append('<li class="i-div"><a href="#%s">%s</a>%s</li>' % (a, texto, sub))
-    return "<ul>%s</ul>" % "".join(items) if items else ""
+            item = ('<li class="i-div"><a href="#%s">%s</a>%s</li>'
+                    % (a, texto, html_indice(p["partes"], con_articulos, nivel + 1)))
+        if not grupos or grupos[-1][0] != clase:
+            grupos.append([clase, []])
+        grupos[-1][1].append(item)
+    return "".join('<ul class="%s">%s</ul>' % (c, "".join(i)) for c, i in grupos)
 
 
 def armar_html(datos):
