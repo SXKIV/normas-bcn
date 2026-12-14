@@ -51,7 +51,7 @@ Dice de dónde salió este JSON, para poder citarlo y reproducirlo.
 
 | Campo | Ejemplo |
 | --- | --- |
-| `tipo` | `"xml"`, `"pdf"` o `"xml+pdf"` (texto del XML, notas y anotaciones del PDF) |
+| `tipo` | `"xml"`, `"pdf"` o `"xml+pdf"` (estructura y texto del XML, notas y anotaciones del PDF; el texto de un artículo se toma del PDF cuando el del XML trae ruido del margen, ver abajo) |
 | `archivo` | `"datos/xml/29438.xml"` |
 | `archivo_pdf` | `"datos/pdf/29438.pdf"` (solo en `"xml+pdf"`: el PDF del que salieron notas y anotaciones) |
 | `obtenido` | `"2026-12-10"` (día de la descarga) |
@@ -121,8 +121,20 @@ los artículos normalmente solo tienen `parrafos`.
   «Texto refundido» y `rotulo` «Ley sobre Registro Civil», que contiene toda esa ley. Desde el
   XML viene dentro del artículo como «Doble Articulado», con el mismo `rotulo`.
 - Al fusionar con el JSON del XML, se empareja dentro de cada ley anexa, por rótulo («6° bis» =
-  «6 bis») y por si es transitorio, en orden; solo se copian `notas` y `modificaciones`. Si el
+  «6 bis») y por si es transitorio, en orden; se copian `notas` y `modificaciones`. Si el
   texto de un par no se parece, se avisa.
+- El XML de BCN intercala en el texto las anotaciones del margen y a veces pega o corta palabras
+  («L. 9.400 Eldecreto supremo…»). Por eso, en cada par se compara el texto del XML con el del PDF
+  letra por letra y sin espacios. Si lo que sobra en el XML son anotaciones del margen (las del
+  artículo o de sus vecinos), si el XML solo dice «Derogado. L. …», o si el XML se corta a mitad de
+  frase y el PDF sigue, los `parrafos` pasan a ser los del PDF. Si el PDF trae algo más que el XML
+  limpio (p. ej. un subtítulo pegado), queda el XML. Cada diferencia va a
+  `datos/json/<id>.auditoria.csv` (ley; artículo; diferencia; texto usado; qué sobra en cada uno).
+- En las divisiones, si los `parrafos` del XML son solo el nombre más las anotaciones que el PDF
+  le pone al margen («Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer
+  Art. 28, Nº 8»), se vacían (o quedan en «(DEROGADO)» si lo dicen); el nombre sigue en `titulo`.
+- Un artículo derogado que conserva su número antiguo («(148). Derogado.») queda con
+  `derogado: true` y ese texto en `parrafos`.
 
 ## Qué se considera «bueno» al convertir
 
