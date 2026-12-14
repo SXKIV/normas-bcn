@@ -78,7 +78,7 @@ class PruebaBcnPdf(unittest.TestCase):
 
     def test_fusion(self):
         xml = copy.deepcopy(self.xml)
-        self.assertEqual(bcn_pdf.fusionar(xml, self.datos), [])
+        self.assertEqual(bcn_pdf.fusionar(xml, self.datos)[0], [])
         self.assertEqual(xml["fuente"]["tipo"], "xml+pdf")
         arts = articulos(xml)
         self.assertEqual(len(xml["notas"]), 1)

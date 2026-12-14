@@ -56,6 +56,7 @@ LINEAS_DESCARTADAS = [
 import argparse
 import collections
 import datetime
+import difflib
 import json
 import os
 import re
@@ -732,6 +733,54 @@ def parecidos(a, b):
     return len(pa & pb) / min(len(pa), len(pb)) >= 0.5
 
 
+# Qué se hace con el texto de cada artículo al juntar PDF y XML (ver comparar_texto)
+USAR_PDF = {"ruido del margen", "derogado", "xml incompleto", "xml cortado"}
+
+
+def _sin_espacios(s):
+    return re.sub(r"\s+", "", plano(s))
+
+
+def comparar_texto(x, p, margen_vecino=""):
+    """Compara el texto de un artículo del XML con el del PDF, letra por letra y sin
+    espacios (en el XML las anotaciones del margen quedan intercaladas y a veces cortan
+    palabras: «concedid a»). Devuelve (categoría, lo que sobra en el XML, lo que falta):
+      igual            mismo texto
+      ruido del margen lo que sobra en el XML son las anotaciones del margen («L. 9.400»,
+                       «CPR Art. 6° D.O. 24.10.1980»); el texto del PDF está completo
+      derogado         el XML dice «Derogado. L. 19.585 Art. 1º, Nº 2»; el PDF, «Derogado»
+      xml incompleto   además del ruido, al XML le falta texto que el PDF trae (se corta
+                       a mitad de palabra o pierde una línea)
+      xml cortado      el XML está limpio pero se corta a mitad de frase («segú»); el PDF sigue
+      pdf distinto     el XML está limpio y el PDF trae algo más (p. ej. un subtítulo pegado)
+      otra             otra diferencia: revisar a mano"""
+    cx = _sin_espacios(" ".join(x["parrafos"]))
+    cp = _sin_espacios(" ".join(p["parrafos"]))
+    if cx == cp:
+        return "igual", "", ""
+    # anotaciones del artículo y de sus vecinos (una anotación puede quedar ubicada en el
+    # artículo de al lado, según dónde cae en la página)
+    margen = collections.Counter(_sin_espacios(" ".join(m["texto"] for m in p["modificaciones"]) + " "
+                                               + margen_vecino) + "derogado.")
+    ops = difflib.SequenceMatcher(None, cx, cp, autojunk=False).get_opcodes()
+    sobra = "".join(cx[i1:i2] for op, i1, i2, j1, j2 in ops if op in ("delete", "replace"))
+    falta = "".join(cp[j1:j2] for op, i1, i2, j1, j2 in ops if op in ("insert", "replace"))
+    # letras que sobran en el XML y no están en ninguna anotación del margen
+    ajenas = sum((collections.Counter(sobra) - margen).values())
+    es_margen = sobra and ajenas <= max(3, len(sobra) // 4) and re.search(r"d\.o\.|art|^derogado|^l\.|ley", sobra)
+    if p["derogado"] and not p["parrafos"] and cx.startswith("derogado") and len(cx) < 80:
+        return "derogado", sobra, falta
+    if es_margen and len(falta) <= max(3, len(cp) // 20):
+        return "ruido del margen", sobra, falta
+    if es_margen:
+        return "xml incompleto", sobra, falta
+    if not sobra and cp.startswith(cx) and not re.search(r"[.;:]$", cx):
+        return "xml cortado", sobra, falta
+    if not sobra:
+        return "pdf distinto", sobra, falta
+    return "otra", sobra, falta
+
+
 def fusionar(xml, pdf):
     """Copia notas y modificaciones del PDF a los artículos y divisiones del JSON del XML.
     Empareja por ley anexa, rótulo y si es transitorio, en orden. Devuelve lo que no calzó."""
@@ -747,6 +796,13 @@ def fusionar(xml, pdf):
             p["notas"], p["modificaciones"] = [], []
     usados = collections.Counter()
     sin_par = []
+    # anotaciones de los artículos vecinos en el PDF, para comparar_texto
+    arts_pdf = [p for p in recorrer(pdf["partes"]) if p["tipo"] == "articulo"]
+    vecinos = {}
+    for n, p in enumerate(arts_pdf):
+        vecinos[id(p)] = " ".join(m["texto"] for q in arts_pdf[max(0, n - 1):n + 2] if q is not p
+                                  for m in q["modificaciones"])
+    auditoria = []   # (ley, rótulo, categoría, acción, solo XML, solo PDF)
     for p, ambito in con_ambito(pdf["partes"]):
         # se recorren todas, también las que no traen nada que copiar: así el n-ésimo
         # «Art. 26» del PDF va con el n-ésimo del XML aunque los anteriores no tengan notas
@@ -773,6 +829,16 @@ def fusionar(xml, pdf):
         if usados[k] < len(candidatos):
             par = candidatos[usados[k]]
             usados[k] += 1
+            if grupo == "articulo":
+                cat, solo_x, solo_p = comparar_texto(par, p, vecinos.get(id(p), ""))
+                accion = "texto del XML"
+                if cat in USAR_PDF:
+                    # el texto del PDF es el mismo de BCN, sin el ruido: se usa ese
+                    par["parrafos"] = list(p["parrafos"])
+                    par["derogado"] = par["derogado"] or p["derogado"]
+                    accion = "texto del PDF"
+                if cat != "igual":
+                    auditoria.append((ambito, par["rotulo"], cat, accion, solo_x[:300], solo_p[:300]))
             if not p["notas"] and not p["modificaciones"]:
                 continue
             par["notas"] = p["notas"]
@@ -784,7 +850,17 @@ def fusionar(xml, pdf):
     xml["notas"] = pdf["notas"]
     xml["fuente"]["tipo"] = "xml+pdf"
     xml["fuente"]["archivo_pdf"] = pdf["fuente"]["archivo"]
-    return sin_par
+    return sin_par, auditoria
+
+
+def guardar_auditoria(auditoria, ruta):
+    """Una fila por artículo cuyo texto difiere entre XML y PDF (se abre en Excel)."""
+    import csv
+    with open(ruta, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["ley", "articulo", "diferencia", "se usa", "solo en el XML", "solo en el PDF"])
+        for fila in auditoria:
+            w.writerow([fila[0] or "(norma principal)"] + list(fila[1:]))
 
 
 # ---------- revisión ----------
@@ -859,9 +935,17 @@ def main():
         if xml.get("fuente", {}).get("tipo") not in ("xml", "xml+pdf"):
             print("  · %s no viene del XML: no lo toco" % ruta_xml)
         else:
-            sin_par = fusionar(xml, datos)
+            sin_par, auditoria = fusionar(xml, datos)
             guardar(xml, ruta_xml)
             print("  notas y anotaciones agregadas a", ruta_xml)
+            ruta_aud = os.path.join(CARPETA_JSON, "%s.auditoria.csv" % id_norma)
+            guardar_auditoria(auditoria, ruta_aud)
+            cuenta = collections.Counter(f[2] for f in auditoria)
+            print("  texto XML vs PDF: %s" % (", ".join("%s %d" % c for c in cuenta.most_common()) or "igual"))
+            print("  detalle por artículo en", ruta_aud)
+            for f in auditoria:
+                if f[3] == "texto del XML" and f[2] == "otra":
+                    print("  ! %s: el texto del XML y el del PDF difieren; quedó el del XML (revisar)" % f[1])
             for r in sin_par:
                 print("  ! %s (del PDF) no calzó con ninguna parte del XML" % r)
             problemas += len(sin_par)

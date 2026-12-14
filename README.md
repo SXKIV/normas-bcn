@@ -96,6 +96,11 @@ notas y anotaciones a `datos/json/29438.json`, que pasa a tener fuente `xml+pdf`
   revisión: OK
 ```
 
+Además compara el texto de cada artículo del XML con el del PDF: donde el XML trae ruido del
+margen («L. 9.400 Eldecreto…»), queda el texto limpio del PDF. El detalle por artículo queda en
+`datos/json/29438.auditoria.csv` (se abre en Excel); las filas «pdf distinto» u «otra» conviene
+revisarlas a mano.
+
 El PDF no trae el idNorma, así que siempre se indica (`python bcn_pdf.py 29438 --archivo otro.pdf`).
 Si tienes `datos/pdf/29438.pdf`, `python -m unittest discover pruebas` también prueba con él
 (con el PDF de la versión 04-06-2025 da 41 + 2 artículos, 2 notas y 58 anotaciones).
