@@ -91,9 +91,9 @@ ORDINALES = (r"[úu]nico|primero|segundo|tercero|cuarto|quinto|sexto|s[ée]ptimo
 RE_ROTULO = re.compile(
     r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
     r"(?:(?:\d+(?:-\d+)?(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
-    r"(?:\s+(?:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
+    r"(?:\s+(?i:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
-    r"(?:\s+transitorio)?"
+    r"(?:\s+(?i:transitorio))?"
     # «Artículo transitorio.-» (sin número, cuando es el único)
     r"|(?:transitorio|TRANSITORIO)(?=\s*[.\-–—])))"
     r"\s*(?:[.:\-–—]+\s*)?(?P<resto>.*)$",
@@ -124,6 +124,9 @@ def nombre_ley_anexa(texto):
     return nombre[:1].upper() + nombre[1:]
 
 # Anotación al margen suelta («L. 9.382», «L. 19.585», «Ley 20630»)
+# Artículo derogado que conserva su numeración antigua: «(148). Derogado.»
+RE_DEROGADO_CON_NUMERO = re.compile(r"\(\d+\)\.?\s*DEROGADO[.\-\s]*", re.I)
+
 RE_ANOTACION_SUELTA = re.compile(r"^(?:L\.|LEY|Ley|D\.L\.|DL|D\.F\.L\.|DFL)\s*(?:N[°º]\s*)?\d[\d.]*$")
 
 # Rótulo de una división: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°»,
@@ -343,6 +346,8 @@ def convertir_parte(el, entrada):
                 parte["rotulo"] = limpio("%s %s%s" % (base, nombre, " transitorio" if parte["transitorio"] else ""))
         if parte["derogado"] and parrafos and re.fullmatch(r"DEROGADO[.\-\s]*", parrafos[0], re.I):
             parrafos = []
+        elif len(parrafos) == 1 and RE_DEROGADO_CON_NUMERO.fullmatch(parrafos[0]):
+            parte["derogado"] = True
         parte["parrafos"] = parrafos
     else:
         # División (Título, Capítulo...): primera línea = rótulo ("TITULO I"),
@@ -385,7 +390,8 @@ def textos_de_salida(partes):
     for p in partes:
         if p["tipo"] == "articulo":
             # el rótulo construido (sin texto en la fuente) no cuenta
-            yield p["rotulo"] if not p["derogado"] else p["rotulo"] + " DEROGADO"
+            # («Derogado.» que se quitó del texto: la fuente lo trae en mayúsculas o no)
+            yield p["rotulo"] if not p["derogado"] else p["rotulo"] + " DEROGADO Derogado"
         else:
             yield p["rotulo"]
             if p["titulo"] and p["titulo"] != p["rotulo"] and p["titulo"] not in (p["parrafos"] or []):

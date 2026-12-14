@@ -63,7 +63,7 @@ import re
 import sys
 import unicodedata
 
-from bcn_xml import (AVISO, FUENTE_CITA, MODELO, ORDINALES, RE_DIVISION, RE_ROTULO, RE_ROTULO_DISPOSICION,
+from bcn_xml import (AVISO, RE_DEROGADO_CON_NUMERO, FUENTE_CITA, MODELO, ORDINALES, RE_DIVISION, RE_ROTULO, RE_ROTULO_DISPOSICION,
                      URL_NORMA, huella, limpio, nombre_ley_anexa, recorrer)
 
 try:
@@ -542,6 +542,8 @@ def estructurar(parrafos):
             p["derogado"] = True
             quitados.append(p["parrafos"][0])
             p["parrafos"] = []
+        elif p["tipo"] == "articulo" and len(p["parrafos"]) == 1 and RE_DEROGADO_CON_NUMERO.fullmatch(p["parrafos"][0]):
+            p["derogado"] = True   # «(148). Derogado.»: el número antiguo se conserva
     return encabezado, notas_encabezado, raiz, promulgacion, dueno, quitados
 
 
@@ -781,6 +783,20 @@ def comparar_texto(x, p, margen_vecino=""):
     return "otra", sobra, falta
 
 
+def ruido_en_division(x, p):
+    """Si los párrafos de una división del XML son su nombre más anotaciones del margen
+    (las que el PDF le pone a esa división), devuelve lo que sobra; si no, \"\"."""
+    cx = _sin_espacios(" ".join(x["parrafos"]))
+    ct = _sin_espacios(" ".join(filter(None, [x.get("titulo"), p.get("titulo")])))
+    margen = collections.Counter(_sin_espacios(" ".join(m["texto"] for m in p["modificaciones"])
+                                               + (" (derogado)" if x["derogado"] else "")))
+    ops = difflib.SequenceMatcher(None, cx, ct, autojunk=False).get_opcodes()
+    sobra = "".join(cx[i1:i2] for op, i1, i2, j1, j2 in ops if op in ("delete", "replace"))
+    if sobra and not (collections.Counter(sobra) - margen):
+        return sobra
+    return ""
+
+
 def fusionar(xml, pdf):
     """Copia notas y modificaciones del PDF a los artículos y divisiones del JSON del XML.
     Empareja por ley anexa, rótulo y si es transitorio, en orden. Devuelve lo que no calzó."""
@@ -839,6 +855,14 @@ def fusionar(xml, pdf):
                     accion = "texto del PDF"
                 if cat != "igual":
                     auditoria.append((ambito, par["rotulo"], cat, accion, solo_x[:300], solo_p[:300]))
+            elif par["parrafos"] and p["modificaciones"]:
+                # «Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer Art. 28»:
+                # el XML repite el nombre de la división con la anotación del margen adentro
+                sobra = ruido_en_division(par, p)
+                if sobra:
+                    # si la división está derogada, el XML lo dice en el texto: se conserva
+                    par["parrafos"] = ["(DEROGADO)"] if "(derogado)" in sobra else []
+                    auditoria.append((ambito, par["rotulo"], "ruido del margen", "nombre de la división", sobra, ""))
             if not p["notas"] and not p["modificaciones"]:
                 continue
             par["notas"] = p["notas"]

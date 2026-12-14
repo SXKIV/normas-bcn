@@ -113,7 +113,9 @@ def titulo_sin_rotulo(p):
     if not rotulo:
         return titulo
     plano = lambda s: unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().lower()
-    if plano(titulo[:len(rotulo)]) == plano(rotulo) and not titulo[len(rotulo):len(rotulo) + 1].isalnum():
+    # «§ 4.De la comprobación…»: si el rótulo termina en punto, puede no haber espacio
+    if plano(titulo[:len(rotulo)]) == plano(rotulo) and (not titulo[len(rotulo):len(rotulo) + 1].isalnum()
+                                                         or not rotulo[-1].isalnum()):
         titulo = re.sub(r"^[\s.:,;\-–—]+", "", titulo[len(rotulo):])
     return titulo
 
@@ -142,8 +144,15 @@ def html_articulo(p, i):
     marca = e(p["rotulo"])
     clases = "articulo" + (" derogado" if p["derogado"] else "")
     out = ['<section class="%s" id="%s" data-marca="%s">' % (clases, a, marca)]
+    m = (re.fullmatch(r"(.{0,20}?)[\s.\-–]*DEROGAD[OA][.\-\s]*", p["parrafos"][0], re.I)
+         if p["derogado"] and len(p["parrafos"]) == 1 else None)
     if p["derogado"] and not p["parrafos"]:
         out.append('<p><b class="rotulo">%s.</b> <span class="etiqueta">Derogado</span></p>' % e(p["rotulo"]))
+    elif m:
+        # «(148). Derogado.»: se deja el número antiguo y la etiqueta, como en los demás derogados
+        pre = m.group(1).strip()
+        out.append('<p><b class="rotulo">%s.</b> %s<span class="etiqueta">Derogado</span></p>'
+                   % (e(p["rotulo"]), e(pre + ". ") if pre and not pre.endswith(".") else e(pre + " ") if pre else ""))
     else:
         for k, t in enumerate(p["parrafos"]):
             out.append(html_parrafo(t, p["rotulo"] if k == 0 else None))

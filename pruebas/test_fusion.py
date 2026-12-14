@@ -100,6 +100,33 @@ class PruebaRuidoDelMargen(unittest.TestCase):
         pdf = norma(art("Art. 1", "La  ley es una\ndeclaración"))
         self.assertEqual(bcn_pdf.fusionar(xml, pdf)[1], [])
 
+    def test_division_con_anotacion_en_el_nombre(self):
+        x = bcn_pdf.nueva_parte("otro", "§ 3.")
+        x["titulo"] = "§ 3. Excepciones relativas a la profesión u oficio de la mujer"
+        x["parrafos"] = ["Excepciones relativas a la profesión u L. 19.335", "oficio de la mujer Art. 28, Nº 8"]
+        p = bcn_pdf.nueva_parte("otro", "§ 3.")
+        p["titulo"] = x["titulo"]
+        p["modificaciones"] = [{"texto": "L. 19.335 Art. 28, Nº 8", "norma": "L. 19.335",
+                                "detalle": "Art. 28, Nº 8", "diario_oficial": None}]
+        xml, pdf = norma(x), norma(p)
+        auditoria = bcn_pdf.fusionar(xml, pdf)[1]
+        self.assertEqual(x["parrafos"], [])
+        self.assertEqual(x["modificaciones"][0]["norma"], "L. 19.335")
+        self.assertEqual(auditoria[0][3], "nombre de la división")
+
+    def test_rotulo_bis_en_mayusculas(self):
+        m = bcn_xml.RE_ROTULO.match("ARTICULO 14° BIS.- Derogado.")
+        self.assertEqual(m.group("rotulo"), "ARTICULO 14° BIS")
+        m = bcn_xml.RE_ROTULO.match("ARTICULO 2° TRANSITORIO.- Los impuestos")
+        self.assertEqual(m.group("rotulo"), "ARTICULO 2° TRANSITORIO")
+
+    def test_derogado_con_numero_antiguo(self):
+        import json_a_pdf
+        p = art("Art. 139", "(148). Derogado.")
+        p["derogado"] = True
+        h = json_a_pdf.html_articulo(p, 0)
+        self.assertIn('(148). <span class="etiqueta">Derogado</span>', h)
+
     def test_planilla(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = os.path.join(d, "a.csv")

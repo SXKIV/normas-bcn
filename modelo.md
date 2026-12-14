@@ -130,6 +130,11 @@ los artículos normalmente solo tienen `parrafos`.
   frase y el PDF sigue, los `parrafos` pasan a ser los del PDF. Si el PDF trae algo más que el XML
   limpio (p. ej. un subtítulo pegado), queda el XML. Cada diferencia va a
   `datos/json/<id>.auditoria.csv` (ley; artículo; diferencia; texto usado; qué sobra en cada uno).
+- En las divisiones, si los `parrafos` del XML son solo el nombre más las anotaciones que el PDF
+  le pone al margen («Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer
+  Art. 28, Nº 8»), se vacían (o quedan en «(DEROGADO)» si lo dicen); el nombre sigue en `titulo`.
+- Un artículo derogado que conserva su número antiguo («(148). Derogado.») queda con
+  `derogado: true` y ese texto en `parrafos`.
 
 ## Qué se considera «bueno» al convertir
 
