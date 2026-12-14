@@ -41,7 +41,7 @@ Reglas generales:
 | `materias` | lista de texto | `["OPERACIONES DE CREDITO"]` | `Metadatos/Materias/Materia` |
 | `fecha_publicacion` | fecha | `"1981-06-27"` | atributo de `Identificador` |
 | `fecha_promulgacion` | fecha | `"1981-06-23"` | atributo de `Identificador` |
-| `fecha_version` | fecha | `"2024-05-30"` | atributo `fechaVersion` de `<Norma>` |
+| `fecha_version` | fecha | `"2024-05-30"` | atributo `fechaVersion` de `<Norma>`; si BCN trae la fecha de relleno `2222-02-02`, la más nueva de las partes |
 | `derogada` | sí/no | `false` | atributo `derogado` de `<Norma>` |
 | `url` | texto | `"https://www.bcn.cl/leychile/navegar?idNorma=29438"` | se construye con `id_norma` |
 
@@ -114,12 +114,15 @@ los artículos normalmente solo tienen `parrafos`.
   con `tipo_bcn` «Subtítulo». Si es una línea en mayúsculas con su nombre debajo
   («PRIMERA CATEGORIA» / «De las rentas del capital…»), agrupa los Párrafos que siguen. Las disposiciones transitorias de la Constitución («PRIMERA.-»)
   son artículos con `transitorio: true` y rótulo «PRIMERA».
+- Desde el XML, si un artículo empieza con una anotación al margen suelta («L. 9.382») antes de
+  «Art. 26.», esa línea pasa a `modificaciones` y el rótulo se toma de «Art. 26.».
 - Ley anexa de un DFL o DL («ARTICULO 3º: Fíjase el siguiente texto refundido … de la Ley sobre
   Registro Civil», «Apruébase el siguiente texto de la Ley sobre Impuesto a la Renta»): desde el PDF, después de ese artículo va una división `otro` con `tipo_bcn`
   «Texto refundido» y `rotulo` «Ley sobre Registro Civil», que contiene toda esa ley. Desde el
   XML viene dentro del artículo como «Doble Articulado», con el mismo `rotulo`.
-- Al fusionar con el JSON del XML, se empareja por rótulo («6° bis» = «6 bis») y por si es
-  transitorio, en orden; solo se copian `notas` y `modificaciones`.
+- Al fusionar con el JSON del XML, se empareja dentro de cada ley anexa, por rótulo («6° bis» =
+  «6 bis») y por si es transitorio, en orden; solo se copian `notas` y `modificaciones`. Si el
+  texto de un par no se parece, se avisa.
 
 ## Qué se considera «bueno» al convertir
 

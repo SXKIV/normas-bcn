@@ -90,7 +90,7 @@ ORDINALES = (r"[úu]nico|primero|segundo|tercero|cuarto|quinto|sexto|s[ée]ptimo
              r"noveno|d[ée]cimo|und[ée]cimo|duod[ée]cimo|final")
 RE_ROTULO = re.compile(
     r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
-    r"(?:(?:\d+(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
+    r"(?:(?:\d+(?:-\d+)?(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
     r"(?:\s+(?:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
     r"(?:\s+transitorio)?"
@@ -122,6 +122,9 @@ def nombre_ley_anexa(texto):
         return None
     nombre = limpio(m.group("nombre"))
     return nombre[:1].upper() + nombre[1:]
+
+# Anotación al margen suelta («L. 9.382», «L. 19.585», «Ley 20630»)
+RE_ANOTACION_SUELTA = re.compile(r"^(?:L\.|LEY|Ley|D\.L\.|DL|D\.F\.L\.|DFL)\s*(?:N[°º]\s*)?\d[\d.]*$")
 
 # Rótulo de una división: «TITULO I», «Título preliminar», «CAPITULO II», «Párrafo 1°»,
 # «§ 2.», «LIBRO PRIMERO», «TITULO IV BIS», «Título XXII-A». Lo que sigue es su nombre.
@@ -317,6 +320,13 @@ def convertir_parte(el, entrada):
 
     if tipo == "articulo":
         parrafos = unir_parrafos(texto)
+        # Anotación al margen que BCN dejó como primera línea, antes del rótulo
+        # («L. 9.382» / «Art. 26. Pasados tres días…»): va a `modificaciones`.
+        if (len(parrafos) > 1 and not re_rotulo.match(parrafos[0]) and re_rotulo.match(parrafos[1])
+                and RE_ANOTACION_SUELTA.match(parrafos[0])):
+            parte["modificaciones"].append({"texto": parrafos[0], "norma": parrafos[0],
+                                            "detalle": None, "diario_oficial": None})
+            parrafos = parrafos[1:]
         if parrafos:
             m = re_rotulo.match(parrafos[0])
             if m:
@@ -324,6 +334,8 @@ def convertir_parte(el, entrada):
                 resto = limpio(m.group("resto"))
                 parrafos = ([resto] if resto else []) + parrafos[1:]
         if not parte["rotulo"]:
+            # «21 (DEL ART. 3)»: BCN agrega a qué artículo del DFL pertenece; no es parte del rótulo
+            nombre = re.sub(r"\s*\(DEL ART[ÍI]?(?:CULO)?\.?\s*\d+\)\s*$", "", nombre, flags=re.I)
             if re_rotulo is RE_ROTULO_DISPOSICION and nombre:
                 parte["rotulo"] = nombre   # «CUADRAGÉSIMA PRIMERA», como las demás
             else:
@@ -380,6 +392,8 @@ def textos_de_salida(partes):
                 yield p["titulo"]
         for t in p["parrafos"]:
             yield t
+        for m in p.get("modificaciones") or []:
+            yield m["texto"]
         yield from textos_de_salida(p["partes"])
 
 
@@ -438,6 +452,12 @@ def convertir(ruta_xml, id_norma=None):
             "aviso": AVISO,
         },
     }
+    # BCN marca a veces la versión vigente con la fecha de relleno «2222-02-02»: en ese caso
+    # la versión es la última modificación que trae el propio XML (la más nueva de sus partes).
+    if (norma["fecha_version"] or "").startswith("2222"):
+        fechas = [p["fecha_version"] for p in recorrer(partes)
+                  if p["fecha_version"] and not p["fecha_version"].startswith("2222")]
+        norma["fecha_version"] = max(fechas) if fechas else None
     salida = list(textos_de_salida(partes)) + encabezado + promulgacion
     return datos, huella(entrada), huella(salida)
 
