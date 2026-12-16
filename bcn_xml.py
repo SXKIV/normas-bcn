@@ -88,6 +88,10 @@ TIPOS = {
 # "Artículo 1° transitorio.-", "ARTICULO UNICO.-"
 ORDINALES = (r"[úu]nico|primero|segundo|tercero|cuarto|quinto|sexto|s[ée]ptimo|octavo|"
              r"noveno|d[ée]cimo|und[ée]cimo|duod[ée]cimo|final")
+# «DISPOSICIONES TRANSITORIAS (Arts 1-17)», «ARTICULOS TRANSITORIOS»: nombre de un grupo
+RE_ENCABEZADO_TRANSITORIAS = re.compile(
+    r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b[^.]{0,40}$", re.I)
+
 RE_ROTULO = re.compile(
     r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
     r"(?:(?:\d+(?:-\d+)?(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
@@ -330,6 +334,13 @@ def convertir_parte(el, entrada):
             parte["modificaciones"].append({"texto": parrafos[0], "norma": parrafos[0],
                                             "detalle": None, "diario_oficial": None})
             parrafos = parrafos[1:]
+        # Encabezado de grupo que BCN dejó dentro del primer transitorio
+        # («DISPOSICIONES TRANSITORIAS (Arts 1-17)» / «ARTICULO 1° TRANSITORIO.- ...»):
+        # se saca y después agrupar_encabezados() arma con él una división.
+        if (len(parrafos) > 1 and RE_ENCABEZADO_TRANSITORIAS.match(parrafos[0])
+                and re_rotulo.match(parrafos[1])):
+            parte["_grupo"] = parrafos[0]
+            parrafos = parrafos[1:]
         if parrafos:
             m = re_rotulo.match(parrafos[0])
             if m:
@@ -386,6 +397,27 @@ def convertir_parte(el, entrada):
     return parte
 
 
+def agrupar_encabezados(partes):
+    """Un artículo marcado con `_grupo` (ver convertir_parte) abre una división con ese
+    nombre, que recibe a ese artículo y a los transitorios que le siguen."""
+    salida, grupo = [], None
+    for p in partes:
+        p["partes"] = agrupar_encabezados(p["partes"])
+        nombre = p.pop("_grupo", None)
+        if nombre:
+            grupo = {"tipo": "otro", "tipo_bcn": "", "id_parte": None, "nombre": None,
+                     "rotulo": nombre, "titulo": None, "transitorio": True, "derogado": False,
+                     "fecha_version": None, "parrafos": [], "notas": [], "modificaciones": [],
+                     "partes": []}
+            salida.append(grupo)
+        if grupo is not None and p["tipo"] == "articulo" and p["transitorio"]:
+            grupo["partes"].append(p)
+        else:
+            grupo = None
+            salida.append(p)
+    return salida
+
+
 def textos_de_salida(partes):
     for p in partes:
         if p["tipo"] == "articulo":
@@ -437,6 +469,7 @@ def convertir(ruta_xml, id_norma=None):
     if ef is not None:
         for el in ef.findall("{*}EstructuraFuncional"):
             partes.append(convertir_parte(el, entrada))
+    partes = agrupar_encabezados(partes)
 
     prom = hijo(raiz, "Promulgacion")
     promulgacion = unir_parrafos(texto_de(prom, "Texto")) if prom is not None else []
