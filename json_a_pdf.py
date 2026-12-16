@@ -47,6 +47,9 @@ RE_LITERAL = re.compile(r"^(?:[a-zñ]|\d{1,2}|[ivxl]{1,5}|[A-Z])[\)\.]\s|^\d{1,2
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
 
+RE_SOLO_DEROGADO = re.compile(r"\(?\s*DEROGAD[OA]S?\s*\)?\.?", re.I)
+
+
 def e(s):
     return html.escape(s or "", quote=True)
 
@@ -205,16 +208,22 @@ def html_division(p, i, nivel):
     a = ancla(p, i)
     out = ['<section class="division nivel-%d%s" id="%s">'
            % (nivel, " pagina-nueva" if TITULOS_EN_PAGINA_NUEVA and nivel == 2 else "", a)]
+    titulo = titulo_sin_rotulo(p)
+    parrafos = p["parrafos"]
+    # «(DEROGADO)» como único texto de la división: en Ley Chile va junto al nombre
+    # («DISPOSICIONES TRANSITORIAS (DEROGADO)»), no como párrafo aparte
+    if titulo and len(parrafos) == 1 and RE_SOLO_DEROGADO.fullmatch(parrafos[0].strip()):
+        titulo, parrafos = "%s %s" % (titulo, parrafos[0].strip()), []
     out.append('<%s><span class="div-rotulo">%s</span> %s</%s>'
                % (h, e(titulo_bonito(p["rotulo"])),
-                  '<span class="div-titulo">%s</span>' % e(titulo_sin_rotulo(p)) if titulo_sin_rotulo(p) else "", h))
+                  '<span class="div-titulo">%s</span>' % e(titulo) if titulo else "", h))
     # BCN suele repetir el nombre de la división en los primeros párrafos (a veces cortado
     # en 2 o 3 líneas). Si esas líneas, juntas, son idénticas al nombre, no se muestran.
     repetidos = {comparable(p.get("titulo")), comparable(titulo_sin_rotulo(p)),
                  comparable("%s %s" % (p.get("rotulo") or "", titulo_sin_rotulo(p)))} - {""}
     saltar = next((n for n in (1, 2, 3)
-                   if comparable(" ".join(p["parrafos"][:n])) in repetidos and len(p["parrafos"]) >= n), 0)
-    for t in p["parrafos"][saltar:]:
+                   if comparable(" ".join(parrafos[:n])) in repetidos and len(parrafos) >= n), 0)
+    for t in parrafos[saltar:]:
         out.append(html_parrafo(t))
     out.append(html_partes(p["partes"], nivel + 1))
     out.append("</section>")
