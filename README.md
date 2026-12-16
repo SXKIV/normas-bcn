@@ -141,6 +141,27 @@ python bcn_xml.py 242302     # Constitución
 Cada una con su `json_a_pdf.py`. Las normas largas ponen a prueba los Libros/Capítulos/Párrafos
 anidados y otras formas de numerar artículos («Art. 1.º», «Artículo primero»).
 
+## Paso 5. Pruebas con normas reales (en tu computador)
+
+Sirven para saber si un cambio en el código cambió el resultado de una norma que ya
+revisaste. Los archivos de BCN no se suben a GitHub, así que esto corre solo en tu computador.
+
+1. Ten la norma en `datos/xml/<id>.xml` (la deja `bcn_xml.py`) y/o en `datos/pdf/<id>.pdf`.
+2. Revisa el PDF que sale y, si está bien, guárdalo como referencia:
+
+```bash
+python pruebas/normas_reales.py fijar 29438
+```
+
+Esto corre los tres modos (solo XML, solo PDF y XML+PDF) y guarda el resultado en
+`datos/referencia/29438/`. Conviene tener 3 o 4 normas distintas (por ejemplo la 18.010, el
+Código Civil 172986 y la Constitución 242302).
+
+3. Desde ahí, `python -m unittest discover pruebas` compara cada norma con su referencia y
+   avisa exactamente qué cambió («Artículo 3° cambió en parrafos»). Para verlo sin las pruebas:
+   `python pruebas/normas_reales.py ver`.
+4. Si el cambio era a propósito y el resultado nuevo está bien, vuelve a `fijar` esa norma.
+
 ## Opciones de diseño
 
 Al comienzo de `json_a_pdf.py` (ZONA EDITABLE): tamaño Carta o A4, cada Título en página
