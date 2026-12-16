@@ -91,3 +91,46 @@ class PruebaGrupoTransitorios(unittest.TestCase):
         self.assertEqual([p["rotulo"] for p in grupo["partes"]], ["Artículo 1° transitorio", "Artículo 2°"])
         self.assertTrue(all(p["transitorio"] for p in grupo["partes"]))
         self.assertFalse(h_in - h_out)
+
+
+XML_ENCABEZADO_EN_ARTICULO = """<?xml version="1.0" encoding="UTF-8"?>
+<Norma xmlns="http://www.leychile.cl/esquemas" normaId="2" fechaVersion="2024-01-01" derogado="no derogado">
+  <EstructurasFuncionales>
+    <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" idParte="20" derogado="no derogado">
+      <Texto>    ARTICULO 1&#176;.- Texto de prueba permanente.</Texto>
+      <Metadatos><NombreParte presente="si">1</NombreParte></Metadatos>
+    </EstructuraFuncional>
+    <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo" idParte="21" derogado="no derogado">
+      <Texto>    DISPOSICIONES TRANSITORIAS (Arts 1-2)
+    ARTICULO 1&#176; TRANSITORIO.- Texto de prueba uno.</Texto>
+      <Metadatos><NombreParte presente="si">1</NombreParte></Metadatos>
+    </EstructuraFuncional>
+    <EstructuraFuncional transitorio="transitorio" tipoParte="Art&#237;culo" idParte="22" derogado="no derogado">
+      <Texto>    ARTICULO 2&#176; TRANSITORIO.- Texto de prueba dos.</Texto>
+      <Metadatos><NombreParte presente="si">2</NombreParte></Metadatos>
+    </EstructuraFuncional>
+  </EstructurasFuncionales>
+</Norma>
+"""
+
+
+class PruebaEncabezadoDentroDelArticulo(unittest.TestCase):
+    """Así viene el DL 824 (6368): «DISPOSICIONES TRANSITORIAS (Arts 1-17)» va dentro del
+    texto del artículo 1° transitorio."""
+
+    def test_encabezado_pasa_a_division(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "2.xml")
+            with open(ruta, "w", encoding="utf-8") as f:
+                f.write(XML_ENCABEZADO_EN_ARTICULO)
+            datos, h_in, h_out = bcn_xml.convertir(ruta, "2")
+        self.assertEqual([p["rotulo"] for p in datos["partes"]],
+                         ["ARTICULO 1°", "DISPOSICIONES TRANSITORIAS (Arts 1-2)"])
+        grupo = datos["partes"][1]
+        self.assertEqual(grupo["tipo"], "otro")
+        self.assertEqual([p["rotulo"] for p in grupo["partes"]],
+                         ["ARTICULO 1° TRANSITORIO", "ARTICULO 2° TRANSITORIO"])
+        self.assertEqual(grupo["partes"][0]["parrafos"], ["Texto de prueba uno."])
+        self.assertFalse(h_in - h_out)
+        self.assertFalse(any("_grupo" in p for p in bcn_xml.recorrer(datos["partes"])))

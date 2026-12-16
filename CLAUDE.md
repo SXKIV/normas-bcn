@@ -35,6 +35,10 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
   el PDF real de la Ley 18.010 (versión 04-06-2025): si está en `datos/pdf/29438.pdf`, las pruebas
   lo usan también (no se sube al repo).
 
+- `pruebas/normas_reales.py` — pruebas con normas reales del computador: `fijar <id>` guarda el
+  resultado revisado (modos xml, pdf y xml+pdf) en `datos/referencia/<id>/` (no se sube);
+  `test_normas_reales.py` avisa si un cambio lo altera. Si el cambio es correcto, se vuelve a fijar.
+
 ## Reglas
 
 - **API Key:** vive solo en `.env` (`LEYCHILE_API_KEY`), que está en `.gitignore`. Nunca la
@@ -50,7 +54,8 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
 ## Cómo probar
 
 ```bash
-python -m unittest discover pruebas     # prueba sin red con la muestra
+python -m unittest discover pruebas     # prueba sin red con la muestra (GitHub la corre en cada PR)
+python pruebas/normas_reales.py ver     # compara normas reales con su referencia (datos/referencia/)
 python bcn_xml.py 29438                       # Ley 18.010
 python bcn_pdf.py 29438                       # agrega notas y anotaciones (datos/pdf/29438.pdf)
 python json_a_pdf.py datos/json/29438.json    # deja salida/Ley_18010.pdf y .html
