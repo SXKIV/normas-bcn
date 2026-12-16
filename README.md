@@ -74,7 +74,8 @@ El segundo deja `salida/Ley_18010.pdf` y `salida/Ley_18010.html` (el HTML tambi�
 
 Sin conexión, o para ver cómo funciona: `python bcn_xml.py --archivo pruebas/ley18010_muestra.xml`.
 
-Prueba automática (sin red): `python -m unittest discover pruebas`. Revisa que las muestras
+Prueba automática (sin red): `python -m unittest discover pruebas`. GitHub la corre sola en
+cada cambio, en Windows y Linux (`.github/workflows/pruebas.yml`); si falla, el PR sale en rojo. Revisa que las muestras
 XML y PDF den `revisión: OK` y 6 artículos permanentes + 2 transitorios.
 
 ## Paso 2b. Agregar las notas y anotaciones del PDF

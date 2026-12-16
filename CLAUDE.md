@@ -50,7 +50,7 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
 ## Cómo probar
 
 ```bash
-python -m unittest discover pruebas     # prueba sin red con la muestra
+python -m unittest discover pruebas     # prueba sin red con la muestra (GitHub la corre en cada PR)
 python bcn_xml.py 29438                       # Ley 18.010
 python bcn_pdf.py 29438                       # agrega notas y anotaciones (datos/pdf/29438.pdf)
 python json_a_pdf.py datos/json/29438.json    # deja salida/Ley_18010.pdf y .html

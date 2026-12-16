@@ -1,0 +1,32 @@
+# Corre las pruebas sin red (python -m unittest discover pruebas) en cada push y PR,
+# en Windows y Linux. Las pruebas con normas reales (datos/pdf/...) se saltan aquí,
+# porque esos archivos no se suben al repo.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pruebas:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Correr las pruebas
+        run: python -m unittest discover -v pruebas
