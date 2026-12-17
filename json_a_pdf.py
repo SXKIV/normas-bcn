@@ -65,6 +65,22 @@ def fecha_larga(iso):
         return iso or "—"
 
 
+def html_verificacion(fuente):
+    """Línea de la portada con el veredicto del modo XML+PDF (vacía en los otros modos)."""
+    v = fuente.get("verificacion")
+    if not v:
+        return ""
+    if v["veredicto"] == "coinciden":
+        texto = "El XML y el PDF de Ley Chile coinciden (última modificación: %s)" % fecha_larga(
+            v.get("version_xml"))
+    elif v["veredicto"] == "revisar":
+        texto = "Misma versión en el XML y el PDF de Ley Chile; %d diferencia(s) por revisar" % len(v["motivos"])
+    else:
+        texto = "El XML y el PDF de Ley Chile no son la misma versión"
+    return '<dt>Verificación</dt><dd class="verificacion %s">%s</dd>' % (
+        v["veredicto"].replace(" ", "-"), e(texto))
+
+
 def ancla(p, i):
     return "p-%s" % (p.get("id_parte") or "x%d" % i)
 
@@ -323,6 +339,7 @@ def armar_html(datos):
     <dt>Versión</dt><dd>{version}</dd>
     <dt>Fuente</dt><dd>{fcita}<br><a href="{url}">{url}</a></dd>
     <dt>Obtenido</dt><dd>{fobtenido}</dd>
+    {verificacion}
   </dl>
   <p class="aviso">{aviso}</p>
 </header>
@@ -347,7 +364,7 @@ def armar_html(datos):
         promulgacion_txt="\n".join(html_parrafo(t) for t in datos.get("promulgacion") or []),
         fcita=e(fuente.get("cita") or "Ley Chile – Biblioteca del Congreso Nacional"),
         ftipo=e((fuente.get("tipo") or "").upper()), farchivo=e(os.path.basename(fuente.get("archivo") or "")),
-        fobtenido=fecha_larga(fuente.get("obtenido")))
+        fobtenido=fecha_larga(fuente.get("obtenido")), verificacion=html_verificacion(fuente))
 
 
 # ---------- PDF ----------
