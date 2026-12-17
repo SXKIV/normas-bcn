@@ -313,6 +313,11 @@ def leer_pdf(ruta):
 
 # ---------- columna principal: líneas -> párrafos ----------
 
+# Subtítulo numerado sin «§» («2. Nombre de las personas», agregado por la Ley 21.334 al
+# Código Civil): corto, empieza con mayúscula y no termina en puntuación
+RE_SECCION_NUMERADA = re.compile(r"^\d{1,2}\.\s+[A-ZÁÉÍÓÚÑ][^.;:,]{2,70}$")
+
+
 def armar_parrafos(lineas):
     """Un párrafo nuevo empieza con sangría o después de un espacio vertical mayor
     que el normal. Cada párrafo guarda sus líneas para ubicar las anotaciones."""
@@ -328,7 +333,12 @@ def armar_parrafos(lineas):
         izquierda[pag] = min(general, collections.Counter(round(x) for x in xs).most_common(1)[0][0])
         saltos = [b.top - a.top for a, b in zip(ls, ls[1:]) if b.top > a.top]
         interlinea[pag] = sorted(saltos)[len(saltos) // 2] if saltos else 12
+    # borde derecho del texto: un subtítulo no llega hasta ahí, una línea cortada sí
+    bordes = sorted(l.x1 for l in lineas)
+    derecha = bordes[int(len(bordes) * 0.9)] if bordes else 0
+    izq_min = min(izquierda.values()) if izquierda else 0
     parrafos, actual, anterior = [], [], None
+    seccion_previa = False
     for l in lineas:
         sangria = l.x0 - izquierda[l.pagina] > 3
         # Un espacio mayor separa párrafos solo si la línea anterior cerró la frase: Ley
@@ -339,11 +349,14 @@ def armar_parrafos(lineas):
         # «NOTA: 2.-» puede venir sin sangría: siempre abre párrafo, y lo que sigue también
         nota = RE_LLAMADO_NOTA.match(l.texto) and not l.texto.startswith("VER")
         tras_nota = anterior is not None and RE_LLAMADO_NOTA.match(anterior.texto)
-        if actual and (sangria or separado or nota or tras_nota):
+        seccion = (RE_SECCION_NUMERADA.match(l.texto) and l.x1 < derecha - (derecha - izq_min) * 0.25
+                   and (anterior is None or re.search(r"[.:;]\W*$", anterior.texto)))
+        if actual and (sangria or separado or nota or tras_nota or seccion or seccion_previa):
             parrafos.append(actual)
             actual = []
         actual.append(l)
         anterior = l
+        seccion_previa = bool(seccion)
     if actual:
         parrafos.append(actual)
     return [{"texto": unir_lineas([l.texto for l in ls]), "lineas": ls} for ls in parrafos]
@@ -421,6 +434,18 @@ def estructurar(parrafos):
             (base[0][1]["partes"] if base else raiz).append(div)
             pila = base + [(RANGO["otro"], div)]
             grupos_trans.add(id(div))
+            articulo = nota = esperando_titulo = None
+            actual = div
+        elif (not es_art and not es_div and articulo is not None and RE_SECCION_NUMERADA.match(t)
+              and i + 1 < len(parrafos) and RE_ROTULO.match(parrafos[i + 1]["texto"])
+              and not re.match(r"\d{1,2}\.\s", parrafos[i - 1]["texto"])):
+            # «2. Nombre de las personas» entre dos artículos: un Párrafo sin «§» (si el
+            # párrafo anterior también va numerado, es el último literal de una lista)
+            div = nueva_parte("parrafo", t, transitorio=transitorios, tipo_bcn="Párrafo")
+            while pila and pila[-1][0] >= RANGO["parrafo"] and id(pila[-1][1]) not in grupos_trans:
+                pila.pop()
+            agregar(div)
+            pila.append((RANGO["parrafo"], div))
             articulo = nota = esperando_titulo = None
             actual = div
         elif es_div and not es_art:

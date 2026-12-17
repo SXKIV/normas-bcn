@@ -138,3 +138,21 @@ class PruebaNormasLargas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PruebaSeccionNumerada(unittest.TestCase):
+    """Código Civil: la Ley 21.334 agregó «2. Nombre de las personas» (sin «§») entre el
+    art. 58 y el 58 bis; su anotación al margen es de ese subtítulo, no del art. 58."""
+
+    def test_subtitulo_numerado_es_division(self):
+        raiz = armar("§ 1. División de las personas", "Art. 58. Las personas se dividen, además, en domiciliadas y transeúntes.",
+                     "2. Nombre de las personas", "Artículo 58 bis.- Nombre es el conjunto de palabras...")
+        self.assertEqual([p["rotulo"] for p in raiz], ["§ 1.", "2. Nombre de las personas"])
+        self.assertEqual(raiz[1]["tipo"], "parrafo")
+        self.assertEqual([p["rotulo"] for p in raiz[1]["partes"]], ["Artículo 58 bis"])
+
+    def test_literal_numerado_no_es_division(self):
+        # dentro de un artículo, «2. Los que...» seguido de más texto (no de un artículo)
+        raiz = armar("Art. 10. Son incapaces:", "1. Los dementes", "2. Los impúberes",
+                     "Art. 11. Texto.")
+        self.assertEqual([p["rotulo"] for p in raiz], ["Art. 10", "Art. 11"])

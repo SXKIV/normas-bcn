@@ -35,15 +35,15 @@ class PruebaDiseno(unittest.TestCase):
         self.assertIn('<span class="div-titulo">De las personas</span>', html)
         self.assertIn("Texto de la división.", html)
 
-    def test_sin_cadenas_de_break_after_avoid(self):
-        # Si el primer párrafo de un artículo es también el último, «break-after: avoid»
-        # se pega al artículo siguiente y encadena artículos cortos: WeasyPrint deja
-        # media página en blanco (Código Civil, págs. 302, 308, 319...).
+    def test_articulos_sin_break_after_avoid(self):
+        # «break-after: avoid» en los párrafos de un artículo encadena artículos cortos y
+        # WeasyPrint deja huecos al final de la página (Código Civil, págs. 302, 308, 315...).
+        # Con el Código Civil real: 49 páginas con hueco antes, 13 después (todas antes de
+        # un Título o § que no debe quedar solo al pie). orphans/widows ya evitan líneas sueltas.
         with open(os.path.join(RAIZ, "estilos.css"), encoding="utf-8") as f:
             css = f.read()
         for regla in re.findall(r"([^{}]+)\{[^}]*break-after:\s*avoid", css):
-            if ".articulo" in regla:
-                self.assertIn(":not(:last-child)", regla, regla.strip())
+            self.assertNotIn(".articulo", regla, regla.strip())
 
 
 if __name__ == "__main__":
