@@ -93,7 +93,6 @@ main p { margin: 0 0 1.6mm; text-align: justify; orphans: 2; widows: 2; }
   color: var(--acento); text-align: center; bookmark-level: 1; }
 
 .articulo { margin: 0 0 3.2mm; }
-.articulo > p:first-child:not(:last-child) { break-after: avoid; }
 .rotulo { font-family: var(--sans); font-weight: 700; color: var(--acento); }
 .articulo > p:first-child .rotulo { bookmark-level: 3; bookmark-label: content(text); }
 .literal { padding-left: 6mm; text-indent: -4mm; }
