@@ -1,0 +1,42 @@
+{
+  "_nota": "Supuestos de medir_ahorro.py. Cambia los valores aquí; cada uno lleva su fuente y la fecha en que se revisó.",
+  "doble_faz": {
+    "valor": true,
+    "fuente": "Supuesto conservador: se imprime por ambas caras (1 hoja = 2 planas). Con false, 1 hoja = 1 plana y el ahorro de papel se duplica en hojas."
+  },
+  "papel": {
+    "precio_resma_clp": 5990,
+    "hojas_por_resma": 500,
+    "gramaje_g_m2": 75,
+    "ancho_m": 0.2159,
+    "alto_m": 0.2794,
+    "fuente": "Resma carta 500 hojas 75 g en Falabella.com: entre $4.990 y $8.990 (revisado el 2026-12-18). Se usa $5.990, un precio intermedio. https://www.falabella.com/falabella-cl/shop/resma-de-hojas-carta"
+  },
+  "cobertura_iso": {
+    "valor": 0.05,
+    "fuente": "Los rendimientos ISO/IEC 19752 (tóner) e ISO/IEC 24711 (tinta) se miden con páginas de prueba de cobertura cercana al 5 %. Por eso una 'página ISO' equivale aquí a 5 % de la página entintada."
+  },
+  "cartuchos": [
+    {
+      "nombre": "Tinta HP 667XL negro (inyección, hogar)",
+      "precio_clp": 40990,
+      "rendimiento_paginas": 480,
+      "fuente": "HP Store Chile, ~480 páginas (ISO/IEC 24711). https://www.hp.com/cl-es/shop/cartucho-de-tinta-hp-667xl-negro-de-alto-rendimiento-original-3ym81al.html"
+    },
+    {
+      "nombre": "Tóner HP 105A negro (láser)",
+      "precio_clp": 70990,
+      "rendimiento_paginas": 1000,
+      "fuente": "Ripley.cl, hasta 1.000 páginas según ISO/IEC 19752 (revisado el 2026-12-18). https://simple.ripley.cl/toner-hp-105a-w1105a-negro-mpm10001861177"
+    }
+  ],
+  "estudiantes_derecho": {
+    "valor": 50338,
+    "fuente": "Matrícula 2026 de la carrera de Derecho en Chile, informe SIES (Mineduc), citado por Meganoticias el 31-07-2026. https://www.meganoticias.cl/nacional/528279-matricula-2026-ranking-carreras-universitarias-mas-alumnos-chile-31-07-2026.html"
+  },
+  "medicion": {
+    "dpi": 100,
+    "umbral_negro": 128,
+    "fuente": "Cada página se dibuja en escala de grises. 'cobertura' = oscuridad media de la página (0 = blanca, 1 = toda negra), que es lo que gasta tinta. 'pixeles_negros' = parte de los píxeles más oscuros que el umbral (0 a 255)."
+  }
+}
