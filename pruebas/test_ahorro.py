@@ -42,6 +42,11 @@ class PruebaAhorro(unittest.TestCase):
         c = SUP["cartuchos"][0]
         self.assertAlmostEqual(r["ahorro"]["cartuchos"][0]["clp"], 2 / iso / c["rendimiento_paginas"] * c["precio_clp"])
 
+    def test_precio_por_plana(self):
+        r = medir_ahorro.convertir(medida(100, 0.06), medida(80, 0.05), SUP)
+        for c, a in zip(SUP["precio_por_plana"], r["ahorro"]["por_plana"]):
+            self.assertEqual(a["clp"], 20 * c["clp_por_plana"])
+
     def test_planas_impares_en_doble_faz(self):
         self.assertEqual(medir_ahorro.hojas(5, True), 3)
         self.assertEqual(medir_ahorro.hojas(5, False), 5)

@@ -30,6 +30,18 @@
       "fuente": "Ripley.cl, hasta 1.000 páginas según ISO/IEC 19752 (revisado el 2026-12-18). https://simple.ripley.cl/toner-hp-105a-w1105a-negro-mpm10001861177"
     }
   ],
+  "precio_por_plana": [
+    {
+      "nombre": "CRISOL UC (centro de impresión)",
+      "clp_por_plana": 20,
+      "fuente": "Dato de Joaquín (18-12-2026): en el sistema CRISOL de la Universidad Católica cada plana cuesta $20, papel y tinta incluidos."
+    },
+    {
+      "nombre": "Quiosco CRISOL UC",
+      "clp_por_plana": 35,
+      "fuente": "Dato de Joaquín (18-12-2026): en el Quiosco CRISOL (máquina que imprime sin llevar papel) cada plana cuesta $35."
+    }
+  ],
   "estudiantes_derecho": {
     "valor": 50338,
     "fuente": "Matrícula 2026 de la carrera de Derecho en Chile, informe SIES (Mineduc), citado por Meganoticias el 31-07-2026. https://www.meganoticias.cl/nacional/528279-matricula-2026-ranking-carreras-universitarias-mas-alumnos-chile-31-07-2026.html"

@@ -8,7 +8,8 @@ Qué hace, por cada norma:
      si no, lee el PDF con bcn_pdf.py (solo PDF). Queda en salida/ahorro/<id>_limpio.pdf.
   3. Cuenta las planas de los dos PDF y mide la tinta de cada plana: la dibuja en escala de
      grises y calcula su oscuridad media (0 = blanca, 1 = toda negra).
-  4. Convierte el resultado a hojas, resmas, kilos de papel, cartuchos y pesos, con los
+  4. Convierte el resultado a hojas, resmas, kilos de papel, cartuchos y pesos (impresora propia
+     o precio por plana, como en CRISOL UC), con los
      supuestos de ahorro_supuestos.json, y proyecta a todos los estudiantes de Derecho.
 
 Uso:
@@ -131,6 +132,8 @@ def convertir(bcn, limpio, sup):
                            "unidades": paginas_iso / c["rendimiento_paginas"],
                            "clp": paginas_iso / c["rendimiento_paginas"] * c["precio_clp"]}
                           for c in sup["cartuchos"]],
+            "por_plana": [{"nombre": c["nombre"], "clp": m["planas"] * c["clp_por_plana"]}
+                          for c in sup.get("precio_por_plana", [])],
         }
     b, l = r["bcn"], r["limpio"]
 
@@ -148,6 +151,8 @@ def convertir(bcn, limpio, sup):
                        "unidades": cb["unidades"] - cl["unidades"],
                        "clp": cb["clp"] - cl["clp"]}
                       for cb, cl in zip(b["cartuchos"], l["cartuchos"])],
+        "por_plana": [{"nombre": cb["nombre"], "clp": cb["clp"] - cl["clp"]}
+                      for cb, cl in zip(b["por_plana"], l["por_plana"])],
     }
     return r
 
@@ -163,6 +168,9 @@ def sumar(normas):
              "unidades": sum(n[lado]["cartuchos"][i]["unidades"] for n in normas),
              "clp": sum(n[lado]["cartuchos"][i]["clp"] for n in normas)}
             for i, c in enumerate(normas[0][lado]["cartuchos"])] if normas else []
+        tot[lado]["por_plana"] = [
+            {"nombre": c["nombre"], "clp": sum(n[lado]["por_plana"][i]["clp"] for n in normas)}
+            for i, c in enumerate(normas[0][lado]["por_plana"])] if normas else []
     b, l = tot["bcn"], tot["limpio"]
     tot["ahorro"] = {
         "planas": b["planas"] - l["planas"],
@@ -173,6 +181,8 @@ def sumar(normas):
         "tinta_pct": 100.0 * (b["paginas_iso"] - l["paginas_iso"]) / b["paginas_iso"] if b["paginas_iso"] else 0.0,
         "cartuchos": [{"nombre": cb["nombre"], "unidades": cb["unidades"] - cl["unidades"],
                        "clp": cb["clp"] - cl["clp"]} for cb, cl in zip(b["cartuchos"], l["cartuchos"])],
+        "por_plana": [{"nombre": cb["nombre"], "clp": cb["clp"] - cl["clp"]}
+                      for cb, cl in zip(b["por_plana"], l["por_plana"])],
     }
     return tot
 
@@ -223,6 +233,7 @@ def guardar_csv(resultados, ruta):
                "ahorro_papel_kg", "ahorro_papel_clp"]
         cartuchos = [c["nombre"] for c in resultados[0]["ahorro"]["cartuchos"]] if resultados else []
         cab += ["ahorro_clp " + c for c in cartuchos]
+        cab += ["ahorro_clp " + c["nombre"] for c in (resultados[0]["ahorro"]["por_plana"] if resultados else [])]
         w.writerow(cab)
         for r in resultados:
             b, l, a = r["bcn"], r["limpio"], r["ahorro"]
@@ -233,6 +244,7 @@ def guardar_csv(resultados, ruta):
                     "%.0f" % b["paginas_iso"], "%.0f" % l["paginas_iso"], "%.1f" % a["tinta_pct"],
                     "%.2f" % a["papel_kg"], "%.0f" % a["papel_clp"]]
             fila += ["%.0f" % c["clp"] for c in a["cartuchos"]]
+            fila += ["%.0f" % c["clp"] for c in a["por_plana"]]
             w.writerow(fila)
 
 
@@ -318,6 +330,8 @@ def main():
     for c in t["cartuchos"]:
         print("   %s: %s cartuchos, $%s" % (c["nombre"], "{:,.0f}".format(c["unidades"]).replace(",", "."),
                                            "{:,.0f}".format(c["clp"]).replace(",", ".")))
+    for c in t["por_plana"]:
+        print("   %s: $%s" % (c["nombre"], "{:,.0f}".format(c["clp"]).replace(",", ".")))
     print("Resultados en", a.salida)
 
 

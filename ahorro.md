@@ -47,6 +47,8 @@ el texto ocupa otro espacio y cambia el número de planas.
   ISO/IEC 24711 para tinta) se miden con páginas de cobertura cercana al 5 %. Por eso la tinta
   medida se pasa a «páginas ISO» dividiendo por 0,05, y luego a cartuchos con el rendimiento
   de cada modelo.
+- **Precio por plana**: donde se paga por plana impresa (CRISOL UC), el ahorro es
+  `planas ahorradas × precio por plana`; ese precio ya incluye papel y tinta.
 
 ## Supuestos y fuentes
 
@@ -58,6 +60,8 @@ Están en `ahorro_supuestos.json`, cada uno con su fuente y fecha. Se cambian ah
 | Resma carta 500 hojas, 75 g | $5.990 | Falabella.com, rango $4.990 a $8.990 (18-12-2026) |
 | Tinta HP 667XL negro | $40.990, 480 páginas | HP Store Chile (ISO/IEC 24711) |
 | Tóner HP 105A negro | $70.990, 1.000 páginas | Ripley.cl (ISO/IEC 19752) |
+| CRISOL UC (centro de impresión) | $20 por plana | dato de Joaquín, 18-12-2026 |
+| Quiosco CRISOL UC | $35 por plana | dato de Joaquín, 18-12-2026 |
 | Cobertura de una página ISO | 5 % | convención de las normas ISO de rendimiento |
 | Estudiantes de Derecho en Chile | 50.338 | matrícula 2026, SIES (Mineduc), vía Meganoticias 31-07-2026 |
 
