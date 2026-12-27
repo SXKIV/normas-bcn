@@ -134,3 +134,60 @@ class PruebaEncabezadoDentroDelArticulo(unittest.TestCase):
         self.assertEqual(grupo["partes"][0]["parrafos"], ["Texto de prueba uno."])
         self.assertFalse(h_in - h_out)
         self.assertFalse(any("_grupo" in p for p in bcn_xml.recorrer(datos["partes"])))
+
+
+XML_CON_IMAGEN = """<?xml version="1.0" encoding="UTF-8"?>
+<Norma xmlns="http://www.leychile.cl/esquemas" normaId="3" fechaVersion="2024-01-01" derogado="no derogado">
+  <EstructurasFuncionales>
+    <EstructuraFuncional transitorio="no transitorio" tipoParte="Art&#237;culo" idParte="30" derogado="no derogado">
+      <Texto>
+     ART. 56.
+
+     Las penas divisibles constan de tres grados, cuya extensi&#243;n se determina en la
+siguiente:
+
+     TABLA DEMOSTRATIVA
+
+  <aem:ArchivoBinario xmlns:aem="http://valida.aem.gob.cl"
+SchemaVersion="1.0"><aem:Nombre>Art56 (prueba).jpeg</aem:Nombre><aem:TipoContenido>image/jpeg</aem:TipoContenido><aem:DataCodificada>/9j/
+2Q==</aem:DataCodificada></aem:ArchivoBinario>
+
+     Texto que sigue despu&#233;s de la tabla.
+</Texto>
+      <Metadatos><NombreParte presente="si">56</NombreParte></Metadatos>
+    </EstructuraFuncional>
+  </EstructurasFuncionales>
+</Norma>
+"""
+
+
+class PruebaImagenEnElTexto(unittest.TestCase):
+    """Así viene el art. 56 del Código Penal (1984): la tabla es una imagen JPEG dentro de
+    <Texto>, y puede haber texto después de ella (art. 104 del DL 824)."""
+
+    def test_imagen_y_texto_que_sigue(self):
+        import tempfile
+        import json_a_pdf
+        antes = os.getcwd()
+        with tempfile.TemporaryDirectory() as carpeta:
+            os.chdir(carpeta)
+            try:
+                with open("3.xml", "w", encoding="utf-8") as f:
+                    f.write(XML_CON_IMAGEN)
+                datos, h_in, h_out = bcn_xml.convertir("3.xml", "3")
+                art = datos["partes"][0]
+                self.assertEqual(art["rotulo"], "ART. 56")
+                self.assertEqual(art["parrafos"][1:], ["TABLA DEMOSTRATIVA", "Texto que sigue después de la tabla."])
+                self.assertEqual(art["imagenes"], [{"archivo": "datos/img/3/Art56__prueba_.jpeg",
+                                                    "nombre": "Art56 (prueba).jpeg", "tipo": "image/jpeg",
+                                                    "despues_del_parrafo": 2}])
+                with open(art["imagenes"][0]["archivo"], "rb") as f:
+                    self.assertEqual(f.read(), b"\xff\xd8\xff\xd9")
+                self.assertFalse(h_in - h_out)
+                html = json_a_pdf.html_articulo(art, 0)
+            finally:
+                os.chdir(antes)
+        # la imagen va entre «TABLA DEMOSTRATIVA» y el texto que sigue, incrustada
+        self.assertLess(html.index("TABLA DEMOSTRATIVA"), html.index('<figure class="imagen">'))
+        self.assertLess(html.index('<figure class="imagen">'), html.index("Texto que sigue"))
+        self.assertIn("data:image/jpeg;base64,/9j/2Q==", html)
