@@ -24,6 +24,7 @@ PDF de Ley Chile ──► bcn_pdf.py ──► notas y anotaciones ──► da
 | `bcn_xml.py` | Baja el XML de BCN y lo convierte al JSON. Solo librería estándar |
 | `bcn_pdf.py` | Lee el PDF de Ley Chile (con notas): «NOTA n.-» y anotaciones al margen. Necesita `pdfplumber` |
 | `json_a_pdf.py` | JSON → HTML → PDF (WeasyPrint; o Chrome para probar) |
+| `medir_ahorro.py` | Mide el ahorro de papel y tinta frente al PDF de Ley Chile (método en `ahorro.md`, supuestos en `ahorro_supuestos.json`) |
 | `estilos.css` | Todo el diseño: tipografía, colores, márgenes, encabezados de página |
 | `pruebas/ley18010_muestra.xml` | Muestra **armada a mano** con la estructura del XML de BCN y el texto real de algunos artículos, para probar sin conexión. No es el XML oficial |
 | `pruebas/ley18010_muestra.pdf` | PDF **de prueba** que imita la disposición del de Ley Chile, con el texto de la muestra XML y notas y anotaciones **inventadas** (leyes 99997 a 99999). Se rehace con `pruebas/armar_muestra_pdf.py` (necesita `reportlab`) |

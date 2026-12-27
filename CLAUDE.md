@@ -39,6 +39,10 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
   resultado revisado (modos xml, pdf y xml+pdf) en `datos/referencia/<id>/` (no se sube);
   `test_normas_reales.py` avisa si un cambio lo altera. Si el cambio es correcto, se vuelve a fijar.
 
+- `medir_ahorro.py` — compara el PDF de Ley Chile (`datos/pdf/<id>.pdf`) con el PDF limpio: planas,
+  cobertura de tinta por plana y su paso a hojas, cartuchos y CLP (`salida/ahorro/`). Método en
+  `ahorro.md`; supuestos con fuente en `ahorro_supuestos.json`.
+
 ## Reglas
 
 - **API Key:** vive solo en `.env` (`LEYCHILE_API_KEY`), que está en `.gitignore`. Nunca la
