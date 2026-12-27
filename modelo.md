@@ -54,6 +54,8 @@ Dice de dónde salió este JSON, para poder citarlo y reproducirlo.
 | `tipo` | `"xml"`, `"pdf"` o `"xml+pdf"` (estructura y texto del XML, notas y anotaciones del PDF; el texto de un artículo se toma del PDF cuando el del XML trae ruido del margen, ver abajo) |
 | `archivo` | `"datos/xml/29438.xml"` |
 | `archivo_pdf` | `"datos/pdf/29438.pdf"` (solo en `"xml+pdf"`: el PDF del que salieron notas y anotaciones) |
+| `ultima_modificacion` | `"2024-05-30"` (solo desde el PDF: la fecha de «Ultima Modificación» de su ficha, que es la que el XML llama `fechaVersion`; «Última Versión De» puede ser posterior, cuando un cambio entra en vigencia más adelante) |
+| `verificacion` | solo en `"xml+pdf"`: el veredicto de comparar el XML con el PDF, ver abajo |
 | `obtenido` | `"2026-12-10"` (día de la descarga) |
 | `aviso` | `"Texto no oficial. Versión oficial y firmada en www.leychile.cl"` |
 
@@ -130,6 +132,26 @@ los artículos normalmente solo tienen `parrafos`.
   frase y el PDF sigue, los `parrafos` pasan a ser los del PDF. Si el PDF trae algo más que el XML
   limpio (p. ej. un subtítulo pegado), queda el XML. Cada diferencia va a
   `datos/json/<id>.auditoria.csv` (ley; artículo; diferencia; texto usado; qué sobra en cada uno).
+- Al final, `fuente.verificacion` dice si el XML y el PDF calzan:
+
+  ```json
+  "verificacion": {
+    "veredicto": "coinciden",
+    "resumen": "El XML y el PDF son la misma versión y dicen lo mismo",
+    "version_xml": "2024-05-30",
+    "ultima_modificacion_pdf": "2024-05-30",
+    "articulos_xml": 43,
+    "articulos_pdf": 43,
+    "diferencias_resueltas": {"xml cortado": 1},
+    "motivos": []
+  }
+  ```
+
+  `veredicto` es `"coinciden"`, `"revisar"` (misma versión, pero hay artículos sin par o con
+  texto distinto que la fusión no resolvió: «pdf distinto» u «otra») o `"distinta version"`
+  (la `fecha_version` del XML no es la `ultima_modificacion` del PDF, o no calzan tipo o número).
+  `diferencias_resueltas` cuenta los artículos cuyo texto se tomó del PDF, por categoría;
+  `motivos` explica, en una línea cada uno, por qué el veredicto no es «coinciden».
 - En las divisiones, si los `parrafos` del XML son solo el nombre más las anotaciones que el PDF
   le pone al margen («Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer
   Art. 28, Nº 8»), se vacían (o quedan en «(DEROGADO)» si lo dicen); el nombre sigue en `titulo`.

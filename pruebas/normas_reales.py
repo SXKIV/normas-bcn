@@ -98,7 +98,8 @@ def procesar(id_norma):
         sin_par, auditoria = bcn_pdf.fusionar(junto, pdf)
         resumen["xml+pdf"] = dict(_contar(junto), sin_par=sin_par,
                                   diferencias_texto=sorted({f[2] for f in auditoria}),
-                                  articulos_con_diferencias=len(auditoria))
+                                  articulos_con_diferencias=len(auditoria),
+                                  veredicto=junto["fuente"]["verificacion"]["veredicto"])
         salida["xml+pdf"] = junto
     salida = {k: _estable(v) for k, v in salida.items()}
     salida["resumen"] = resumen

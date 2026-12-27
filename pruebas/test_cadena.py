@@ -79,6 +79,11 @@ class PruebaCadena(unittest.TestCase):
             self.assertIn(t, texto)
         self.assertIn(self.datos["notas"][0]["parrafos"][0], texto)
 
+    def test_veredicto(self):
+        self.assertIn("Verificación XML + PDF: OK", self.salidas[1][2])
+        self.assertEqual(self.datos["fuente"]["verificacion"]["veredicto"], "coinciden")
+        self.assertIn("El XML y el PDF de Ley Chile coinciden", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()

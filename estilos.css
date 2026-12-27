@@ -47,6 +47,7 @@ a { color: inherit; text-decoration: none; }
 .p-datos { display: grid; grid-template-columns: 30mm 1fr; gap: 1.5mm 4mm; font: 9.5pt var(--sans); margin: 0; }
 .p-datos dt { color: var(--suave); }
 .p-datos dd { margin: 0; }
+.verificacion.revisar, .verificacion.distinta-version { color: #9a3412; }
 /* WeasyPrint no hace grid en todas las versiones: alternativa simple */
 @supports not (display: grid) { .p-datos dt { float: left; width: 30mm; } }
 .aviso { margin-top: 14mm; padding: 3mm 4mm; border-left: 2pt solid var(--acento);

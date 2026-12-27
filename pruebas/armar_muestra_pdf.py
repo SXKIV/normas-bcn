@@ -110,6 +110,7 @@ def main():
     c.drawString(70, ALTO - 164, "Publicación: 27-JUN-1981 | Promulgación: 23-JUN-1981")
     c.setFont("Helvetica", 8)
     c.drawString(70, ALTO - 177, "Versión: Última Versión De : 30-MAY-2024")
+    c.drawString(70, ALTO - 189, "Ultima Modificación: 30-MAY-2024 Ley 99999")
     c.drawString(70, ALTO - 201, "Url Corta: https://bcn.cl/ejemplo")
     pdf.y = ALTO - 240
     for i, p in enumerate(datos["encabezado"]):

@@ -85,6 +85,48 @@ class PruebaBcnPdf(unittest.TestCase):
         self.assertEqual(len(arts[2]["notas"]), 1)
         self.assertEqual(len(arts[4]["modificaciones"]), 2)
 
+    def test_verificacion_coinciden(self):
+        self.assertEqual(self.datos["fuente"]["ultima_modificacion"], "2024-05-30")
+        xml = copy.deepcopy(self.xml)
+        bcn_pdf.fusionar(xml, self.datos)
+        v = xml["fuente"]["verificacion"]
+        self.assertEqual(v["veredicto"], "coinciden", v["motivos"])
+        self.assertEqual((v["articulos_xml"], v["articulos_pdf"]), (8, 8))
+
+    def test_verificacion_distinta_version(self):
+        xml = copy.deepcopy(self.xml)
+        xml["norma"]["fecha_version"] = "2013-12-13"
+        bcn_pdf.fusionar(xml, self.datos)
+        v = xml["fuente"]["verificacion"]
+        self.assertEqual(v["veredicto"], "distinta version")
+        self.assertIn("2013-12-13", v["motivos"][0])
+
+    def test_verificacion_articulo_sin_par(self):
+        # al XML le falta el último artículo: hay que revisar
+        xml = copy.deepcopy(self.xml)
+        ultimo = [ps for ps in self._listas(xml["partes"]) if any(p["tipo"] == "articulo" for p in ps)][-1]
+        quitado = [p for p in ultimo if p["tipo"] == "articulo"][-1]
+        ultimo.remove(quitado)
+        bcn_pdf.fusionar(xml, self.datos)
+        v = xml["fuente"]["verificacion"]
+        self.assertEqual(v["veredicto"], "revisar")
+        self.assertTrue(any(quitado["rotulo"] in m for m in v["motivos"]), v["motivos"])
+
+    def test_verificacion_texto_distinto(self):
+        # un artículo del XML dice otra cosa: no se resuelve solo, hay que revisar
+        xml = copy.deepcopy(self.xml)
+        articulos(xml)[1]["parrafos"] = ["Texto que no es el de la ley."]
+        bcn_pdf.fusionar(xml, self.datos)
+        v = xml["fuente"]["verificacion"]
+        self.assertEqual(v["veredicto"], "revisar")
+        self.assertTrue(any(articulos(xml)[1]["rotulo"] in m for m in v["motivos"]), v["motivos"])
+
+    @classmethod
+    def _listas(cls, partes):
+        yield partes
+        for p in partes:
+            yield from cls._listas(p["partes"])
+
 
 REAL = os.path.join(RAIZ, "datos", "pdf", "29438.pdf")
 

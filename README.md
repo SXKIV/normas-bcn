@@ -102,6 +102,25 @@ margen («L. 9.400 Eldecreto…»), queda el texto limpio del PDF. El detalle po
 `datos/json/29438.auditoria.csv` (se abre en Excel); las filas «pdf distinto» u «otra» conviene
 revisarlas a mano.
 
+Al final da un veredicto, que también queda en la portada del PDF generado:
+
+```
+  Verificación XML + PDF: OK
+  El XML y el PDF son la misma versión y dicen lo mismo.
+  versión del XML: 2024-05-30   última modificación según el PDF: 2024-05-30
+  artículos: 43 en el XML, 43 en el PDF
+```
+
+- **OK**: puedes usar el resultado tal cual.
+- **REVISAR**: misma versión, pero algún artículo no calzó o su texto difiere de una forma que
+  la herramienta no sabe resolver; cada caso sale en una línea con «!». Revisa esos artículos en
+  Ley Chile.
+- **NO COINCIDEN**: el XML y el PDF son de versiones distintas (la fecha de versión del XML debe
+  ser la «Ultima Modificación» de la ficha del PDF). Baja los dos de nuevo, el mismo día.
+
+Si corres `bcn_pdf.py` dos veces seguidas, la segunda compara con un JSON que ya trae el texto
+del PDF y cuenta menos diferencias resueltas; para el veredicto completo corre antes `bcn_xml.py`.
+
 El PDF no trae el idNorma, así que siempre se indica (`python bcn_pdf.py 29438 --archivo otro.pdf`).
 Si tienes `datos/pdf/29438.pdf`, `python -m unittest discover pruebas` también prueba con él
 (con el PDF de la versión 04-06-2025 da 41 + 2 artículos, 2 notas y 58 anotaciones).

@@ -689,6 +689,8 @@ def convertir(ruta_pdf, id_norma=None):
             "cita": FUENTE_CITA,
             "tipo": "pdf",
             "archivo": ruta_pdf.replace(os.sep, "/"),
+            # «Ultima Modificación: 30-MAY-2024 Ley 21673»: la fecha que el XML llama fechaVersion
+            "ultima_modificacion": fecha_iso(ficha.get("ultima modificacion")),
             "obtenido": datetime.date.fromtimestamp(os.path.getmtime(ruta_pdf)).isoformat(),
             "aviso": AVISO,
         },
@@ -837,6 +839,8 @@ def fusionar(xml, pdf):
             p["notas"], p["modificaciones"] = [], []
     usados = collections.Counter()
     sin_par = []
+    emparejados = set()   # artículos del XML que encontraron su par en el PDF
+    sin_xml = []          # artículos del PDF que no encontraron par en el XML
     # anotaciones de los artículos vecinos en el PDF, para comparar_texto
     arts_pdf = [p for p in recorrer(pdf["partes"]) if p["tipo"] == "articulo"]
     vecinos = {}
@@ -870,6 +874,7 @@ def fusionar(xml, pdf):
         if usados[k] < len(candidatos):
             par = candidatos[usados[k]]
             usados[k] += 1
+            emparejados.add(id(par))
             if grupo == "articulo":
                 cat, solo_x, solo_p = comparar_texto(par, p, vecinos.get(id(p), ""))
                 accion = "texto del XML"
@@ -894,12 +899,73 @@ def fusionar(xml, pdf):
             par["modificaciones"] = p["modificaciones"]
             if grupo == "articulo" and not parecidos(par, p):
                 sin_par.append("%s (el texto del PDF no se parece al del XML: revisar)" % p["rotulo"])
-        elif p["notas"] or p["modificaciones"]:
-            sin_par.append(p["rotulo"])
+        else:
+            if grupo == "articulo":
+                sin_xml.append(nombre_en_ambito(p["rotulo"], ambito))
+            if p["notas"] or p["modificaciones"]:
+                sin_par.append(p["rotulo"])
+    sin_pdf = [nombre_en_ambito(p["rotulo"], ambito) for p, ambito in con_ambito(xml["partes"])
+               if p["tipo"] == "articulo" and id(p) not in emparejados]
     xml["notas"] = pdf["notas"]
     xml["fuente"]["tipo"] = "xml+pdf"
     xml["fuente"]["archivo_pdf"] = pdf["fuente"]["archivo"]
+    xml["fuente"]["verificacion"] = verificar(xml, pdf, sin_pdf, sin_xml, auditoria)
     return sin_par, auditoria
+
+
+def nombre_en_ambito(rotulo, ambito):
+    return "%s (%s)" % (rotulo, ambito) if ambito else rotulo
+
+
+# Diferencias de texto que la fusión resuelve sola (usa el texto del PDF) y las que no
+DIFERENCIAS_RESUELTAS = USAR_PDF
+VEREDICTOS = {
+    "coinciden": "El XML y el PDF son la misma versión y dicen lo mismo",
+    "revisar": "Son la misma versión, pero hay diferencias que conviene revisar a mano",
+    "distinta version": "El XML y el PDF no son la misma versión de la norma: baja ambos de nuevo",
+}
+
+
+def verificar(xml, pdf, sin_pdf, sin_xml, auditoria):
+    """Veredicto del modo XML+PDF: ¿son la misma versión y el mismo texto?
+    La fecha de versión del XML (fechaVersion) es la de la última modificación, la misma
+    que el PDF trae en «Ultima Modificación» (no en «Última Versión De», que puede ser
+    posterior: un cambio que entra en vigencia más adelante)."""
+    nx, np_ = xml.get("norma") or {}, pdf.get("norma") or {}
+    ultima = (pdf.get("fuente") or {}).get("ultima_modificacion")
+    motivos, revisar = [], []
+    if nx.get("fecha_version") and ultima and nx["fecha_version"] != ultima:
+        motivos.append("versión del XML %s, última modificación según el PDF %s" % (nx["fecha_version"], ultima))
+    elif not ultima:
+        revisar.append("el PDF no dice la fecha de su última modificación: no se pudo comparar la versión")
+    for campo in ("tipo", "numero"):
+        a, b = plano(nx.get(campo) or ""), plano(np_.get(campo) or "")
+        if a and b and a.replace(".", "") != b.replace(".", ""):
+            motivos.append("%s: «%s» en el XML, «%s» en el PDF" % (campo, nx[campo], np_[campo]))
+    if sin_pdf:
+        revisar.append("%d artículo(s) del XML sin par en el PDF: %s" % (len(sin_pdf), ", ".join(sin_pdf[:10])))
+    if sin_xml:
+        revisar.append("%d artículo(s) del PDF sin par en el XML: %s" % (len(sin_xml), ", ".join(sin_xml[:10])))
+    for ambito, rotulo, cat, accion, solo_x, solo_p in auditoria:
+        if cat not in DIFERENCIAS_RESUELTAS and rotulo:
+            # lo que trae de más cada uno, sin espacios (como en la auditoría)
+            dif = "; ".join("solo en el %s: «%s»" % (k, v[:60] + ("…" if len(v) > 60 else ""))
+                            for k, v in (("XML", solo_x), ("PDF", solo_p)) if v)
+            revisar.append("%s: el texto difiere (%s), quedó el %s — %s"
+                           % (nombre_en_ambito(rotulo, ambito), cat, accion, dif))
+    veredicto = "distinta version" if motivos else "revisar" if revisar else "coinciden"
+    arts = lambda d: sum(1 for p in recorrer(d["partes"]) if p["tipo"] == "articulo")
+    return {
+        "veredicto": veredicto,
+        "resumen": VEREDICTOS[veredicto],
+        "version_xml": nx.get("fecha_version"),
+        "ultima_modificacion_pdf": ultima,
+        "articulos_xml": arts(xml),
+        "articulos_pdf": arts(pdf),
+        "diferencias_resueltas": dict(collections.Counter(
+            f[2] for f in auditoria if f[2] in DIFERENCIAS_RESUELTAS).most_common()),
+        "motivos": motivos + revisar,
+    }
 
 
 def guardar_auditoria(auditoria, ruta):
@@ -947,6 +1013,21 @@ def revisar(datos, inf):
             problemas += 1
     print("  revisión: %s" % ("OK" if not problemas else "%d problema(s), ver arriba" % problemas))
     return problemas
+
+
+def imprimir_veredicto(v):
+    marca = {"coinciden": "OK", "revisar": "REVISAR", "distinta version": "NO COINCIDEN"}[v["veredicto"]]
+    print()
+    print("  Verificación XML + PDF: %s" % marca)
+    print("  %s." % v["resumen"])
+    print("  versión del XML: %s   última modificación según el PDF: %s"
+          % (v["version_xml"], v["ultima_modificacion_pdf"]))
+    print("  artículos: %d en el XML, %d en el PDF" % (v["articulos_xml"], v["articulos_pdf"]))
+    if v["diferencias_resueltas"]:
+        print("  diferencias resueltas con el texto del PDF: %s"
+              % ", ".join("%s %d" % c for c in v["diferencias_resueltas"].items()))
+    for m in v["motivos"]:
+        print("  ! %s" % m)
 
 
 def guardar(datos, ruta):
@@ -998,6 +1079,9 @@ def main():
             for r in sin_par:
                 print("  ! %s (del PDF) no calzó con ninguna parte del XML" % r)
             problemas += len(sin_par)
+            imprimir_veredicto(xml["fuente"]["verificacion"])
+            if xml["fuente"]["verificacion"]["veredicto"] == "distinta version":
+                problemas += 1
     sys.exit(1 if problemas else 0)
 
 
