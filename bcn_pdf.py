@@ -104,6 +104,28 @@ RE_TEXTO_REFUNDIDO = re.compile(r"^[:.\-–—\s]*(?:F[íi]jase|Apru[ée]base) e
 RE_SUBTITULO = re.compile(r"^(?!.*DEROGAD)[A-ZÁÉÍÓÚÑ][^.;:,]{2,120}$")
 # … o numerado con romanos: «IV. Reglas relativas a la edad» (Código Civil, arts. 497 y ss.)
 RE_SUBTITULO_ROMANO = re.compile(r"^[IVX]{1,5}\.\s+[A-ZÁÉÍÓÚÑ][^.;:]{2,120}$")
+# … o en mayúsculas con punto final: «PENAS QUE LLEVAN CONSIGO OTRAS ACCESORIAS.» (Código Penal)
+RE_SUBTITULO_MAYUS = re.compile(r"^(?!.*(?:DEROGAD|SUPRIMID))[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑÜ ,]{2,120}\.$")
+
+
+class CoincidenciaEn:
+    """Grupos de una coincidencia hallada en una copia corregida del texto, leídos del texto
+    original (la corrección cambia letra por letra, así que las posiciones son las mismas)."""
+    def __init__(self, m, texto):
+        self.m, self.texto = m, texto
+
+    def group(self, nombre):
+        return self.texto[self.m.start(nombre):self.m.end(nombre)]
+
+
+def buscar_division(t):
+    """RE_DIVISION, aceptando un cero por una O en el número: «TÍTULO CUART0.» (Código Penal)."""
+    m = RE_DIVISION.match(t)
+    if m:
+        return m
+    corregido = re.sub(r"(?<=[A-ZÁÉÍÓÚ])0(?=\W|$)", "O", t)
+    m = RE_DIVISION.match(corregido) if corregido != t else None
+    return CoincidenciaEn(m, t) if m else None
 TIPO_DIV = {"libro": "libro", "titulo": "titulo", "título": "titulo", "capitulo": "capitulo",
             "capítulo": "capitulo", "parrafo": "parrafo", "párrafo": "parrafo",
             "seccion": "seccion", "sección": "seccion", "§": "parrafo"}
@@ -315,7 +337,8 @@ def leer_pdf(ruta):
 
 # Subtítulo numerado sin «§» («2. Nombre de las personas», agregado por la Ley 21.334 al
 # Código Civil): corto, empieza con mayúscula y no termina en puntuación
-RE_SECCION_NUMERADA = re.compile(r"^\d{1,2}\.\s+[A-ZÁÉÍÓÚÑ][^.;:,]{2,70}$")
+# También «1 bis. Atentados y amenazas contra fiscales del Ministerio Público…» (Código Penal)
+RE_SECCION_NUMERADA = re.compile(r"^\d{1,2}(?:\.\s+|\s+(?:bis|ter|qu[áa]ter)\.\s+)[A-ZÁÉÍÓÚÑ][^.;:,]{2,100}$")
 
 
 def armar_parrafos(lineas):
@@ -397,14 +420,14 @@ def estructurar(parrafos):
 
     def abre_parte(par):
         t = par["texto"] if par else ""
-        return bool(RE_ROTULO.match(t) or (len(t) < 250 and RE_DIVISION.match(t))
+        return bool(RE_ROTULO.match(t) or (len(t) < 250 and buscar_division(t))
                     or (transitorios and RE_ROTULO_DISPOSICION.match(t)))
 
     for i, par in enumerate(parrafos):
         t = par["texto"]
         # En la zona de transitorios, «PRIMERA.-», «VIGÉSIMO NOVENA.» también son rótulos
         es_art = RE_ROTULO.match(t) or (transitorios and RE_ROTULO_DISPOSICION.match(t))
-        es_div = RE_DIVISION.match(t) if len(t) < 250 else None
+        es_div = buscar_division(t) if len(t) < 250 else None
         es_trans = RE_TRANSITORIAS.match(t) if len(t) < 120 else None
         es_nota = RE_NOTA.match(t)
         actual = None
@@ -530,7 +553,8 @@ def estructurar(parrafos):
             articulo = nota = None
             esperando_titulo = div
             actual = div
-        elif (pila and len(par["lineas"]) <= 2 and (RE_SUBTITULO.match(t) or RE_SUBTITULO_ROMANO.match(t))
+        elif (pila and len(par["lineas"]) <= 2
+              and (RE_SUBTITULO.match(t) or RE_SUBTITULO_ROMANO.match(t) or RE_SUBTITULO_MAYUS.match(t))
               and not RE_PROMULGACION.match(t)
               and abre_parte(parrafos[i + 1] if i + 1 < len(parrafos) else None)):
             # Subtítulo sin número («Ministros de Estado»): división dentro del Capítulo
@@ -939,8 +963,10 @@ def verificar(xml, pdf, sin_pdf, sin_xml, auditoria):
     elif not ultima:
         revisar.append("el PDF no dice la fecha de su última modificación: no se pudo comparar la versión")
     for campo in ("tipo", "numero"):
-        a, b = plano(nx.get(campo) or ""), plano(np_.get(campo) or "")
-        if a and b and a.replace(".", "") != b.replace(".", ""):
+        a, b = (plano(d.get(campo) or "").replace(".", "").strip() for d in (nx, np_))
+        # los códigos no traen número y la ficha del PDF junta tipo y nombre: «Código PENAL»
+        # en el PDF, «Código» en el XML. Basta con que uno empiece con el otro.
+        if a and b and not (a.startswith(b) or b.startswith(a)):
             motivos.append("%s: «%s» en el XML, «%s» en el PDF" % (campo, nx[campo], np_[campo]))
     if sin_pdf:
         revisar.append("%d artículo(s) del XML sin par en el PDF: %s" % (len(sin_pdf), ", ".join(sin_pdf[:10])))

@@ -93,7 +93,8 @@ RE_ENCABEZADO_TRANSITORIAS = re.compile(
     r"^(?:DISPOSICI[OÓ]N(?:ES)?|ART[IÍ]CULOS?|NORMAS?)\s+TRANSITORI[OA]S?\b[^.]{0,40}$", re.I)
 
 RE_ROTULO = re.compile(
-    r"^(?P<rotulo>(?:Art[íi]culo|ART[ÍI]CULO|Art\.)\s+"
+    # «Art. 2.», y en el Código Penal también «ART. 2.», «ART.72.», «Art 318.»
+    r"^(?P<rotulo>(?:(?:Art[íi]culo|ART[ÍI]CULO)\s+|(?:Art|ART)(?:\.\s*|\s+))"
     r"(?:(?:\d+(?:-\d+)?(?:\s*\.?\s*[°º])?|(?i:" + ORDINALES + r")\b)"
     r"(?:\s+(?i:bis|ter|qu[áa]ter|quinquies|sexies|septies|octies|nonies|decies)\b"
     r"|\s+[A-Z](?=\s*[.\-–—]))?"
