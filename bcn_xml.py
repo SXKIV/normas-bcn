@@ -41,6 +41,7 @@ USAR_DIRECCION_ANTIGUA = False
 URL_NORMA = "https://www.bcn.cl/leychile/navegar?idNorma={id}"
 CARPETA_XML = "datos/xml"
 CARPETA_JSON = "datos/json"
+CARPETA_IMG = "datos/img"     # imágenes que trae la norma (tablas), por id de norma
 ARCHIVO_CONSUMO = "datos/consumo.json"   # cuenta las consultas a la API
 LIMITE_DIARIO = 450               # BCN permite 500 cada 24 horas; dejamos margen
 SEGUNDOS_ENTRE_CONSULTAS = 2      # para no cargar el servicio
@@ -56,6 +57,8 @@ AVISO = ("Texto no oficial, preparado para estudio; no constituye interpretació
 # ============================================================
 
 import argparse
+import base64
+import binascii
 import collections
 import datetime
 import json
@@ -283,13 +286,69 @@ def texto_de(el, nombre):
     return h.text if h is not None and h.text else ""
 
 
+def texto_e_imagenes(el, nombre):
+    """Texto de <Texto> y las imágenes que BCN incrusta en él como <aem:ArchivoBinario>
+    (la «TABLA DEMOSTRATIVA» del art. 56 del Código Penal es una imagen JPEG). Devuelve el
+    texto completo, también el que viene después de la imagen, y una lista de
+    (texto anterior, nombre, tipo, bytes)."""
+    h = hijo(el, nombre)
+    if h is None:
+        return "", []
+    trozos, imagenes = [h.text or ""], []
+    for c in h:
+        if c.tag.endswith("ArchivoBinario"):
+            datos = c.findtext("{*}DataCodificada") or ""
+            try:
+                contenido = base64.b64decode("".join(datos.split()), validate=True)
+            except (binascii.Error, ValueError):
+                contenido = b""
+            if contenido:
+                imagenes.append(("".join(trozos), limpio(c.findtext("{*}Nombre") or "") or None,
+                                 limpio(c.findtext("{*}TipoContenido") or "") or None, contenido))
+        trozos.append(c.tail or "")
+    return "".join(trozos), imagenes
+
+
+def guardar_imagen(id_norma, nombre, contenido):
+    """Guarda la imagen en datos/img/<id>/ y devuelve la ruta (con «/»)."""
+    nombre = re.sub(r"[^\w.\-]", "_", os.path.basename(nombre))
+    carpeta = os.path.join(CARPETA_IMG, str(id_norma or "sin_id"))
+    os.makedirs(carpeta, exist_ok=True)
+    ruta = os.path.join(carpeta, nombre)
+    with open(ruta, "wb") as f:
+        f.write(contenido)
+    return ruta.replace(os.sep, "/")
+
+
+def ubicar_imagenes(parte, imagenes, id_norma):
+    """Pone en parte["imagenes"] cada imagen, después del párrafo con que termina el texto
+    anterior a ella (o al final, si ese párrafo no está)."""
+    for k, (antes, nombre, tipo, contenido) in enumerate(imagenes, 1):
+        previos = unir_parrafos(antes)
+        pos = len(parte["parrafos"])
+        if previos:
+            for i in range(len(parte["parrafos"]) - 1, -1, -1):
+                if parte["parrafos"][i].endswith(previos[-1]) or previos[-1].endswith(parte["parrafos"][i]):
+                    pos = i + 1
+                    break
+        else:
+            pos = 0
+        nombre = nombre or "imagen-%s-%d.jpg" % (parte.get("id_parte") or "x", k)
+        parte.setdefault("imagenes", []).append({
+            "archivo": guardar_imagen(id_norma, nombre, contenido),
+            "nombre": nombre,
+            "tipo": tipo,
+            "despues_del_parrafo": pos,
+        })
+
+
 def es_si(valor, si):
     return (valor or "").strip().lower() == si
 
 
 # ---------- conversión ----------
 
-def convertir_parte(el, entrada):
+def convertir_parte(el, entrada, id_norma=None):
     tipo_bcn = limpio(el.get("tipoParte"))
     tipo = TIPOS.get(tipo_bcn.lower(), "otro")
     meta = hijo(el, "Metadatos")
@@ -299,7 +358,7 @@ def convertir_parte(el, entrada):
         tp = hijo(meta, "TituloParte")
         if tp is not None and es_si(tp.get("presente"), "si"):
             titulo_meta = limpio(tp.text)
-    texto = texto_de(el, "Texto")
+    texto, imagenes = texto_e_imagenes(el, "Texto")
     entrada.append(texto)
     sub = hijo(el, "EstructurasFuncionales")
     hijos = sub.findall("{*}EstructuraFuncional") if sub is not None else []
@@ -386,8 +445,10 @@ def convertir_parte(el, entrada):
         if not parte["rotulo"]:
             parte["rotulo"] = limpio("%s %s" % (tipo_bcn, nombre))
 
+    if imagenes:
+        ubicar_imagenes(parte, imagenes, id_norma)
     for h in hijos:
-        parte["partes"].append(convertir_parte(h, entrada))
+        parte["partes"].append(convertir_parte(h, entrada, id_norma))
     # «Artículo 3º.- Fíjase el siguiente texto refundido … de la Ley sobre Registro Civil»
     # trae adentro esa ley como «Doble Articulado»: se rotula con el nombre de la ley.
     if tipo == "articulo" and parte["parrafos"]:
@@ -469,7 +530,7 @@ def convertir(ruta_xml, id_norma=None):
     ef = hijo(raiz, "EstructurasFuncionales")
     if ef is not None:
         for el in ef.findall("{*}EstructuraFuncional"):
-            partes.append(convertir_parte(el, entrada))
+            partes.append(convertir_parte(el, entrada, id_norma))
     partes = agrupar_encabezados(partes)
 
     prom = hijo(raiz, "Promulgacion")

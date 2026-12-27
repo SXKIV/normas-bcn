@@ -64,7 +64,7 @@ import sys
 import unicodedata
 
 from bcn_xml import (AVISO, RE_DEROGADO_CON_NUMERO, FUENTE_CITA, MODELO, ORDINALES, RE_DIVISION, RE_ROTULO, RE_ROTULO_DISPOSICION,
-                     URL_NORMA, huella, limpio, nombre_ley_anexa, recorrer)
+                     URL_NORMA, guardar_imagen, huella, limpio, nombre_ley_anexa, recorrer)
 
 try:
     import pdfplumber
@@ -190,7 +190,7 @@ def unir_lineas(lineas):
 # ---------- lectura del PDF: palabras -> líneas, separando el margen ----------
 
 class Linea:
-    __slots__ = ("pagina", "x0", "x1", "top", "bottom", "texto", "alto")
+    __slots__ = ("pagina", "x0", "x1", "top", "bottom", "texto", "alto", "imagen")
 
     def __init__(self, pagina, palabras):
         palabras = sorted(palabras, key=lambda w: w["x0"])
@@ -201,6 +201,7 @@ class Linea:
         self.bottom = max(w["bottom"] for w in palabras)
         self.alto = self.bottom - self.top
         self.texto = limpio(" ".join(w["text"] for w in palabras))
+        self.imagen = None   # imagen que viene justo debajo de esta línea (ver leer_pdf)
 
 
 def agrupar_lineas(pagina, palabras):
@@ -288,7 +289,8 @@ def leer_pdf(ruta):
         titulo_pdf = limpio((pdf.metadata or {}).get("Title") or "")
         for i, pag in enumerate(pdf.pages, 1):
             palabras = pag.extract_words(keep_blank_chars=False, use_text_flow=False, extra_attrs=["fontname"])
-            paginas.append({"numero": i, "ancho": pag.width, "alto": pag.height, "palabras": palabras})
+            paginas.append({"numero": i, "ancho": pag.width, "alto": pag.height, "palabras": palabras,
+                            "imagenes": imagenes_de(pag)})
 
     # 1) Quitar pie y encabezado de página: las líneas de LINEAS_DESCARTADAS y las que se
     #    repiten iguales arriba o abajo en la mayoría de las páginas («Ley 18010»).
@@ -330,7 +332,34 @@ def leer_pdf(ruta):
         der = [w for w in p["palabras"] if limite is not None and w["x0"] >= limite]
         texto.extend(agrupar_lineas(p["numero"], izq))
         margen.extend(agrupar_lineas(p["numero"], der))
+        # cada imagen va con la última línea de texto que está sobre ella
+        for im in p["imagenes"]:
+            if limite is not None and im["x0"] >= limite:
+                continue
+            arriba = [l for l in texto if l.pagina < p["numero"] or (l.pagina == p["numero"] and l.bottom <= im["top"] + 2)]
+            if arriba:
+                arriba[-1].imagen = im
     return ficha, texto, margen, limite
+
+
+def imagenes_de(pag):
+    """Imágenes grandes dentro de la página (no el logo del encabezado). Ley Chile pone
+    algunas tablas como imagen (la «TABLA DEMOSTRATIVA» del art. 56 del Código Penal).
+    Si es JPEG (filtro DCTDecode), los bytes del PDF ya son el archivo .jpg."""
+    salida = []
+    for im in pag.images:
+        if im["width"] < 100 or im["top"] < 50 or im["bottom"] > pag.height - 50:
+            continue
+        filtros = im["stream"].get("Filter")
+        filtros = filtros if isinstance(filtros, list) else [filtros]
+        es_jpeg = any("DCT" in str(x) for x in filtros)
+        try:
+            contenido = im["stream"].get_data() if es_jpeg else None
+        except Exception:   # flujo dañado: se avisa como imagen sin copiar
+            contenido = None
+        salida.append({"pagina": pag.page_number, "x0": im["x0"], "top": im["top"],
+                       "contenido": contenido if contenido and contenido[:2] == b"\xff\xd8" else None})
+    return salida
 
 
 # ---------- columna principal: líneas -> párrafos ----------
@@ -425,6 +454,8 @@ def estructurar(parrafos):
 
     for i, par in enumerate(parrafos):
         t = par["texto"]
+        # «TABLA DEMOSTRATIVA» con la tabla (una imagen) debajo: es texto del artículo
+        antes_de_imagen = any(getattr(l, "imagen", None) for l in par["lineas"])
         # En la zona de transitorios, «PRIMERA.-», «VIGÉSIMO NOVENA.» también son rótulos
         es_art = RE_ROTULO.match(t) or (transitorios and RE_ROTULO_DISPOSICION.match(t))
         es_div = buscar_division(t) if len(t) < 250 else None
@@ -534,12 +565,12 @@ def estructurar(parrafos):
             actual = esperando_titulo
             esperando_titulo = None
             titulo_abierto = actual if t.isupper() else None
-        elif (seguia_titulo is not None and len(par["lineas"]) == 1 and t.isupper()
+        elif (seguia_titulo is not None and len(par["lineas"]) == 1 and t.isupper() and not antes_de_imagen
               and RE_SUBTITULO.match(t) and not abre_parte(par)):
             # «DE LOS BIENES, Y DE SU DOMINIO, POSESION, USO» / «Y GOCE»: el título sigue
             seguia_titulo["titulo"] = limpio(seguia_titulo["titulo"] + " " + t)
             actual = seguia_titulo
-        elif (pila and len(par["lineas"]) == 1 and t.isupper() and RE_SUBTITULO.match(t)
+        elif (pila and len(par["lineas"]) == 1 and t.isupper() and RE_SUBTITULO.match(t) and not antes_de_imagen
               and i + 2 < len(parrafos) and len(parrafos[i + 1]["lineas"]) <= 3
               and len(parrafos[i + 1]["texto"]) < 200 and not re.search(r"[.;:]$", parrafos[i + 1]["texto"])
               and not abre_parte(parrafos[i + 1]) and abre_parte(parrafos[i + 2])):
@@ -553,7 +584,7 @@ def estructurar(parrafos):
             articulo = nota = None
             esperando_titulo = div
             actual = div
-        elif (pila and len(par["lineas"]) <= 2
+        elif (pila and len(par["lineas"]) <= 2 and not antes_de_imagen
               and (RE_SUBTITULO.match(t) or RE_SUBTITULO_ROMANO.match(t) or RE_SUBTITULO_MAYUS.match(t))
               and not RE_PROMULGACION.match(t)
               and abre_parte(parrafos[i + 1] if i + 1 < len(parrafos) else None)):
@@ -582,6 +613,10 @@ def estructurar(parrafos):
             actual = ENCABEZADO
         for l in par["lineas"]:
             dueno[id(l)] = actual
+            im = getattr(l, "imagen", None)
+            if im is not None and isinstance(actual, dict) and actual is not ENCABEZADO:
+                actual.setdefault("imagenes", []).append(
+                    {"_imagen": im, "despues_del_parrafo": len(actual["parrafos"])})
 
     # Artículos derogados: «Derogado.» / «DEROGADO» como único texto
     quitados = []        # ese texto no queda en el JSON; se guarda para la revisión
@@ -666,10 +701,35 @@ def ubicar(linea_margen, texto_por_pagina):
 
 # ---------- conversión completa ----------
 
+def guardar_imagenes(partes, id_norma):
+    """Guarda en datos/img/<id>/ las imágenes que estructurar() dejó en las partes.
+    Las que no son JPEG no se pueden copiar tal cual: se quitan y se cuentan para avisar."""
+    sin_copiar = []
+    n = 0
+    for p in recorrer(partes):
+        quedan = []
+        for im in p.get("imagenes") or []:
+            datos = im.pop("_imagen")
+            if not datos["contenido"]:
+                sin_copiar.append("%s (página %d)" % (p["rotulo"], datos["pagina"]))
+                continue
+            n += 1
+            nombre = "pdf-p%d-%d.jpg" % (datos["pagina"], n)
+            im.update(archivo=guardar_imagen(id_norma, nombre, datos["contenido"]), nombre=nombre,
+                      tipo="image/jpeg")
+            quedan.append({k: im[k] for k in ("archivo", "nombre", "tipo", "despues_del_parrafo")})
+        if quedan:
+            p["imagenes"] = quedan
+        else:
+            p.pop("imagenes", None)
+    return sin_copiar
+
+
 def convertir(ruta_pdf, id_norma=None):
     ficha, texto, margen, limite = leer_pdf(ruta_pdf)
     parrafos = armar_parrafos(texto)
     encabezado, notas_encabezado, partes, promulgacion, dueno, quitados = estructurar(parrafos)
+    imagenes_sin_copiar = guardar_imagenes(partes, id_norma)
 
     texto_por_pagina = collections.defaultdict(list)
     for l in texto:
@@ -726,6 +786,7 @@ def convertir(ruta_pdf, id_norma=None):
         "h_margen_in": huella(l.texto for l in margen),
         "h_margen_out": huella([mod["texto"] for _, mod in anotaciones] + [l.texto for l in llamados]),
         "sin_lugar": sin_lugar,
+        "imagenes_sin_copiar": imagenes_sin_copiar,
         "llamados": len(llamados),
     }
     return datos, informe
@@ -907,8 +968,18 @@ def fusionar(xml, pdf):
                     par["parrafos"] = list(p["parrafos"])
                     par["derogado"] = par["derogado"] or p["derogado"]
                     accion = "texto del PDF"
+                    if p.get("imagenes"):   # su lugar se cuenta en los párrafos del PDF
+                        par["imagenes"] = p["imagenes"]
                 if cat != "igual":
                     auditoria.append((ambito, par["rotulo"], cat, accion, solo_x[:300], solo_p[:300]))
+                # tablas que vienen como imagen: el XML y el PDF deben traer las mismas
+                ix, ip = len(par.get("imagenes") or []), len(p.get("imagenes") or [])
+                if ix != ip:
+                    if not ix:
+                        par["imagenes"] = p["imagenes"]
+                    auditoria.append((ambito, par["rotulo"], "imagenes distintas",
+                                      "imágenes del PDF" if not ix else "imágenes del XML",
+                                      "%d imagen(es)" % ix, "%d imagen(es)" % ip))
             elif par["parrafos"] and p["modificaciones"]:
                 # «Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer Art. 28»:
                 # el XML repite el nombre de la división con la anotación del margen adentro
@@ -1029,6 +1100,11 @@ def revisar(datos, inf):
     for p in arts:
         if not p["parrafos"] and not p["derogado"]:
             print("  ! %s no tiene texto" % p["rotulo"]); problemas += 1
+    n_img = sum(len(p.get("imagenes") or []) for p in todas)
+    if n_img:
+        print("  imágenes (tablas): %d, guardadas en datos/img/%s/" % (n_img, n["id_norma"]))
+    for donde in inf.get("imagenes_sin_copiar", []):
+        print("  ! Imagen que no es JPEG, no se pudo copiar: %s" % donde); problemas += 1
     for mod in inf["sin_lugar"]:
         print("  ! Anotación al margen en el encabezado (no tiene dónde ir): %s" % mod["texto"]); problemas += 1
     for nombre, a, b in (("texto", "h_texto_in", "h_texto_out"), ("margen", "h_margen_in", "h_margen_out")):

@@ -193,3 +193,17 @@ class PruebaCodigoPenal(unittest.TestCase):
         self.assertEqual([(p["tipo"], p["rotulo"]) for p in raiz][-1],
                          ("parrafo", "1 bis. Atentados y amenazas contra fiscales del Ministerio Público y defensores penales públicos"))
         self.assertEqual([p["rotulo"] for p in raiz[-1]["partes"]], ["ART. 268 ter"])
+
+    def test_tabla_como_imagen(self):
+        # «TABLA DEMOSTRATIVA» con la imagen debajo no es un subtítulo: es del artículo
+        class Linea:
+            imagen = None
+        pars = parrafos("§ 1.", "De las penas.", "ART. 56.", "Las penas divisibles... en la siguiente:",
+                        "TABLA DEMOSTRATIVA", "ART. 57.", "Cada grado...")
+        pars[4]["lineas"] = [Linea()]
+        pars[4]["lineas"][0].imagen = {"pagina": 25, "contenido": b"\xff\xd8\xff\xd9"}
+        _, _, raiz, _, _, _ = bcn_pdf.estructurar(pars)
+        art56 = raiz[0]["partes"][0]
+        self.assertEqual([p["rotulo"] for p in raiz[0]["partes"]], ["ART. 56", "ART. 57"])
+        self.assertEqual(art56["parrafos"][-1], "TABLA DEMOSTRATIVA")
+        self.assertEqual(art56["imagenes"][0]["despues_del_parrafo"], 2)

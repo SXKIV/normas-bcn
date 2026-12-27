@@ -80,6 +80,21 @@ los artículos normalmente solo tienen `parrafos`.
 | `notas` | lista de Nota | | notas "NOTA n.-" de BCN (solo desde el PDF: el XML no las trae) |
 | `modificaciones` | lista de Modificación | | anotaciones al margen (solo desde el PDF: el XML no las trae) |
 | `partes` | lista de Parte | | divisiones o artículos hijos |
+| `imagenes` | lista de Imagen | | **opcional**: solo aparece si la parte trae imágenes (tablas que BCN publica como imagen) |
+
+### `Imagen`
+
+```json
+{ "archivo": "datos/img/1984/Art56CP.jpeg", "nombre": "Art56CP.jpeg",
+  "tipo": "image/jpeg", "despues_del_parrafo": 2 }
+```
+
+Algunas tablas vienen como imagen, no como texto: la «TABLA DEMOSTRATIVA» del art. 56 del Código
+Penal o las fórmulas del art. 104 del DL 824. En el XML vienen dentro de `<Texto>` como
+`<aem:ArchivoBinario>` (JPEG en base64); en el PDF, como imagen JPEG. Se guardan tal cual en
+`datos/img/<id>/` (no se sube al repo). `despues_del_parrafo` dice cuántos `parrafos` van antes
+de la imagen (0 = antes del primero). `json_a_pdf.py` la incrusta en el HTML en ese lugar. El texto
+que viene después de una imagen en el XML también se lee (antes se perdía).
 
 ### `Nota`
 
@@ -152,6 +167,9 @@ los artículos normalmente solo tienen `parrafos`.
   (la `fecha_version` del XML no es la `ultima_modificacion` del PDF, o no calzan tipo o número).
   `diferencias_resueltas` cuenta los artículos cuyo texto se tomó del PDF, por categoría;
   `motivos` explica, en una línea cada uno, por qué el veredicto no es «coinciden».
+- Las imágenes se comparan por artículo: si el XML y el PDF no traen la misma cantidad, la
+  auditoría lo marca como «imagenes distintas» (el veredicto queda en «revisar»); si el XML no
+  trae ninguna, se copian las del PDF.
 - En las divisiones, si los `parrafos` del XML son solo el nombre más las anotaciones que el PDF
   le pone al margen («Excepciones relativas a la profesión u L. 19.335 / oficio de la mujer
   Art. 28, Nº 8»), se vacían (o quedan en «(DEROGADO)» si lo dicen); el nombre sigue en `titulo`.

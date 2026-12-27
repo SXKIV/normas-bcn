@@ -32,6 +32,7 @@ MOSTRAR_DEROGADOS = True          # False: los artículos derogados no se muestr
 # ============================================================
 
 import argparse
+import base64
 import datetime
 import html
 import json
@@ -158,6 +159,25 @@ def html_nota(nota):
             % (e(nota.get("rotulo") or "Nota"), " ".join(e(x) for x in nota.get("parrafos", []))))
 
 
+def html_imagenes(p, desde, hasta=None):
+    """Imágenes de la parte (tablas que BCN trae como imagen) cuyo «despues_del_parrafo»
+    está entre desde y hasta. Van incrustadas en el HTML, que así queda en un solo archivo."""
+    out = []
+    for im in p.get("imagenes") or []:
+        pos = im.get("despues_del_parrafo", 0)
+        if pos < desde or (hasta is not None and pos > hasta):
+            continue
+        try:
+            with open(im["archivo"], "rb") as f:
+                datos = base64.b64encode(f.read()).decode("ascii")
+        except OSError:
+            out.append('<p class="imagen-falta">[Imagen %s: no encontré %s]</p>' % (e(im.get("nombre")), e(im["archivo"])))
+            continue
+        out.append('<figure class="imagen"><img src="data:%s;base64,%s" alt="%s"></figure>'
+                   % (e(im.get("tipo") or "image/jpeg"), datos, e(im.get("nombre") or "imagen")))
+    return out
+
+
 def html_articulo(p, i):
     a = ancla(p, i)
     marca = e(p["rotulo"])
@@ -173,10 +193,13 @@ def html_articulo(p, i):
         out.append('<p><b class="rotulo">%s.</b> %s<span class="etiqueta">Derogado</span></p>'
                    % (e(p["rotulo"]), e(pre + ". ") if pre and not pre.endswith(".") else e(pre + " ") if pre else ""))
     else:
-        for k, t in enumerate(p["parrafos"]):
-            out.append(html_parrafo(t, p["rotulo"] if k == 0 else None))
         if not p["parrafos"]:
             out.append('<p><b class="rotulo">%s.</b></p>' % e(p["rotulo"]))
+        out.extend(html_imagenes(p, 0, 0))
+        for k, t in enumerate(p["parrafos"]):
+            out.append(html_parrafo(t, p["rotulo"] if k == 0 else None))
+            out.extend(html_imagenes(p, k + 1, k + 1))
+    out.extend(html_imagenes(p, len(p["parrafos"]) + 1 if not (p["derogado"] and (m or not p["parrafos"])) else 0))
     for nota in p.get("notas") or []:
         out.append(html_nota(nota))
     if p.get("modificaciones"):
@@ -241,6 +264,7 @@ def html_division(p, i, nivel):
                    if comparable(" ".join(parrafos[:n])) in repetidos and len(parrafos) >= n), 0)
     for t in parrafos[saltar:]:
         out.append(html_parrafo(t))
+    out.extend(html_imagenes(p, 0))
     out.append(html_partes(p["partes"], nivel + 1))
     out.append("</section>")
     return "\n".join(out)

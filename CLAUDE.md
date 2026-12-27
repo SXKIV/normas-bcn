@@ -25,7 +25,7 @@ Repo: https://github.com/SXKIV/normas-bcn (público, rama `main`).
   su "ZONA EDITABLE" al inicio.
 - `estilos.css` — todo el diseño del PDF/HTML.
 - `pruebas/ley18010_muestra.xml` — muestra armada a mano, **no** es el XML oficial.
-- `datos/xml/`, `datos/json/` — caché de normas bajadas (por id de norma). `salida/` — generados.
+- `datos/xml/`, `datos/json/` — caché de normas bajadas (por id de norma); `datos/img/<id>/` — tablas que BCN publica como imagen. `salida/` — generados.
 
 - `bcn_pdf.py` — lee el PDF de Ley Chile (`datos/pdf/<id>.pdf`, bajado a mano con notas) con
   `pdfplumber`: separa la columna principal del margen, arma el mismo JSON (`<id>.pdf.json`) y
