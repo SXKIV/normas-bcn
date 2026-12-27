@@ -939,8 +939,10 @@ def verificar(xml, pdf, sin_pdf, sin_xml, auditoria):
     elif not ultima:
         revisar.append("el PDF no dice la fecha de su última modificación: no se pudo comparar la versión")
     for campo in ("tipo", "numero"):
-        a, b = plano(nx.get(campo) or ""), plano(np_.get(campo) or "")
-        if a and b and a.replace(".", "") != b.replace(".", ""):
+        a, b = (plano(d.get(campo) or "").replace(".", "").strip() for d in (nx, np_))
+        # los códigos no traen número y la ficha del PDF junta tipo y nombre: «Código PENAL»
+        # en el PDF, «Código» en el XML. Basta con que uno empiece con el otro.
+        if a and b and not (a.startswith(b) or b.startswith(a)):
             motivos.append("%s: «%s» en el XML, «%s» en el PDF" % (campo, nx[campo], np_[campo]))
     if sin_pdf:
         revisar.append("%d artículo(s) del XML sin par en el PDF: %s" % (len(sin_pdf), ", ".join(sin_pdf[:10])))

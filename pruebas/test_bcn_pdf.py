@@ -101,6 +101,17 @@ class PruebaBcnPdf(unittest.TestCase):
         self.assertEqual(v["veredicto"], "distinta version")
         self.assertIn("2013-12-13", v["motivos"][0])
 
+    def test_verificacion_codigo_sin_numero(self):
+        # Código Penal: «Código» en el XML, «Código PENAL» en la ficha del PDF, sin número
+        xml, pdf = copy.deepcopy(self.xml), copy.deepcopy(self.datos)
+        xml["norma"].update(tipo="Código", numero=None)
+        pdf["norma"].update(tipo="Código PENAL", numero=None)
+        bcn_pdf.fusionar(xml, pdf)
+        self.assertEqual(xml["fuente"]["verificacion"]["veredicto"], "coinciden")
+        xml["norma"]["tipo"] = "Decreto Ley"
+        bcn_pdf.fusionar(xml, pdf)
+        self.assertEqual(xml["fuente"]["verificacion"]["veredicto"], "distinta version")
+
     def test_verificacion_articulo_sin_par(self):
         # al XML le falta el último artículo: hay que revisar
         xml = copy.deepcopy(self.xml)
