@@ -16,6 +16,18 @@ python medir_ahorro.py                  # todas las normas de datos/pdf/
 python medir_ahorro.py 242302 172986    # solo esas
 ```
 
+Para medir con otra fuente (por ejemplo Ryman Eco, que tiene trazos huecos para gastar
+menos tinta), indica el archivo: todo el texto del PDF limpio pasa a esa fuente y los
+resultados quedan en `salida/ahorro/<nombre de la fuente>/`.
+
+```bash
+python medir_ahorro.py --fuente ruta/a/RymanEco-Regular.otf
+```
+
+Ryman Eco no se sube al repo: su licencia (Ryman Ltd.) prohíbe distribuirla, ofrecerla como
+servicio en internet y sublicenciarla. Sirve para medir; antes de usarla en un producto hay
+que revisar esa licencia.
+
 No usa la API de BCN. Para que el conteo de planas sea el real, instala las fuentes de
 `estilos.css` (Source Serif 4 en `fuentes/` y Source Sans 3 en el sistema): con otras fuentes
 el texto ocupa otro espacio y cambia el número de planas.
@@ -71,5 +83,8 @@ Están en `ahorro_supuestos.json`, cada uno con su fuente y fecha. Se cambian ah
   tinta a su modo. Sirve para comparar dos PDF entre sí; las cifras en cartuchos y pesos son
   estimaciones.
 - El PDF limpio agrega portada e índice; se cuentan igual (es lo que se imprimiría).
+- La página se mide en escala de grises: el rojo del logo y de las franjas del PDF de Ley Chile
+  cuenta como un gris (en una impresora a color gastaría tinta de color).
+- Los PDF limpios se rehacen solos si cambian el JSON, el PDF de origen, la fuente o el diseño.
 - La proyección nacional supone que cada estudiante imprime **una vez** la canasta de normas
   medidas. Es un escenario ilustrativo, no un dato de consumo real.

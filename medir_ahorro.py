@@ -16,6 +16,8 @@ Uso:
   python medir_ahorro.py                 mide todas las normas que tengan datos/pdf/<id>.pdf
   python medir_ahorro.py 242302 172986   solo esas normas
   python medir_ahorro.py --rehacer       vuelve a armar los PDF limpios aunque ya existan
+  python medir_ahorro.py --fuente fuentes/RymanEco-Regular.otf
+                                         mide el PDF limpio con otra fuente (queda en salida/ahorro/<fuente>/)
 
 Resultado: salida/ahorro/ahorro.csv (Excel), salida/ahorro/ahorro.json (para la web)
 y salida/ahorro/paginas.csv (cada plana medida). El método está en ahorro.md.
@@ -77,12 +79,22 @@ def resumir(filas):
 
 # ---------------------------------------------------------------- PDF limpio
 
-def armar_limpio(id_norma, ruta_pdf_bcn, rehacer=False):
-    """Arma salida/ahorro/<id>_limpio.pdf con json_a_pdf.py. Devuelve (ruta, JSON usado)."""
+def css_fuente(ruta_fuente):
+    """CSS que reemplaza todas las fuentes del diseño por la del archivo indicado."""
+    url = "file:///" + os.path.abspath(ruta_fuente).replace(os.sep, "/").lstrip("/")
+    return ('<style>@font-face { font-family: "Medicion"; src: url("%s"); }\n'
+            ':root { --serif: "Medicion"; --sans: "Medicion"; }\n'
+            'html, .p-nombre, .p-datos, .indice, .indice h2, .p-tipo, .aviso { font-family: "Medicion"; }'
+            '</style>\n' % url)
+
+
+def armar_limpio(id_norma, ruta_pdf_bcn, rehacer=False, fuente=None, carpeta=CARPETA_AHORRO):
+    """Arma <carpeta>/<id>_limpio.pdf con json_a_pdf.py. Devuelve (ruta, JSON usado).
+    Con fuente (ruta a un .ttf/.otf), todo el texto usa esa fuente en vez de la de estilos.css."""
     sys.path.insert(0, AQUI)
     import json_a_pdf
 
-    destino = os.path.join(CARPETA_AHORRO, "%s_limpio.pdf" % id_norma)
+    destino = os.path.join(carpeta, "%s_limpio.pdf" % id_norma)
     ruta_json = os.path.join(CARPETA_JSON, "%s.json" % id_norma)
     datos = None
     if os.path.exists(ruta_json):
@@ -91,14 +103,20 @@ def armar_limpio(id_norma, ruta_pdf_bcn, rehacer=False):
     if datos is None or datos.get("modelo") != "norma-bcn/1":
         import bcn_pdf
         datos, _ = bcn_pdf.convertir(ruta_pdf_bcn, id_norma)
-    if os.path.exists(destino) and not rehacer:
+    origen = [r for r in (ruta_json, ruta_pdf_bcn, fuente, os.path.join(AQUI, "estilos.css"),
+                          os.path.join(AQUI, "json_a_pdf.py")) if r and os.path.exists(r)]
+    al_dia = os.path.exists(destino) and all(os.path.getmtime(destino) >= os.path.getmtime(r) for r in origen)
+    if al_dia and not rehacer:
         return destino, datos
-    os.makedirs(CARPETA_AHORRO, exist_ok=True)
+    os.makedirs(carpeta, exist_ok=True)
     # El HTML va en salida/ (como lo deja json_a_pdf.py) para que encuentre ../fuentes/
     os.makedirs(json_a_pdf.CARPETA_SALIDA, exist_ok=True)
     ruta_html = os.path.join(json_a_pdf.CARPETA_SALIDA, "ahorro_%s.html" % id_norma)
+    html = json_a_pdf.armar_html(datos)
+    if fuente:
+        html = html.replace("</head>", css_fuente(fuente) + "</head>", 1)
     with open(ruta_html, "w", encoding="utf-8") as f:
-        f.write(json_a_pdf.armar_html(datos))
+        f.write(html)
     json_a_pdf.pdf_weasyprint(ruta_html, destino)
     return destino, datos
 
@@ -253,8 +271,15 @@ def main():
     ap.add_argument("ids", nargs="*", help="idNorma a medir (por defecto, todos los de datos/pdf/)")
     ap.add_argument("--rehacer", action="store_true", help="volver a armar los PDF limpios")
     ap.add_argument("--supuestos", default=SUPUESTOS)
-    ap.add_argument("--salida", default=CARPETA_AHORRO)
+    ap.add_argument("--salida", help="carpeta de resultados (por defecto salida/ahorro o salida/ahorro/<fuente>)")
+    ap.add_argument("--fuente", help="medir el PDF limpio con otra fuente (.ttf u .otf), por ejemplo Ryman Eco")
     a = ap.parse_args()
+    if a.fuente and not os.path.exists(a.fuente):
+        raise SystemExit("No encuentro la fuente %s" % a.fuente)
+    if not a.salida:
+        a.salida = CARPETA_AHORRO
+        if a.fuente:
+            a.salida = os.path.join(CARPETA_AHORRO, os.path.splitext(os.path.basename(a.fuente))[0])
 
     with open(a.supuestos, encoding="utf-8") as f:
         sup = json.load(f)
@@ -275,7 +300,7 @@ def main():
         if not os.path.exists(ruta_bcn):
             print("  ! falta %s: la salto" % ruta_bcn)
             continue
-        ruta_limpio, datos = armar_limpio(id_norma, ruta_bcn, a.rehacer)
+        ruta_limpio, datos = armar_limpio(id_norma, ruta_bcn, a.rehacer, a.fuente, a.salida)
         fuente = (datos.get("fuente") or {}).get("tipo") or "?"
         nombre, titulo = nombre_norma(datos, id_norma)
         filas_b = medir_pdf(ruta_bcn, dpi, umbral)
@@ -301,6 +326,7 @@ def main():
     salida = {
         "generado": datetime.date.today().isoformat(),
         "metodo": "ahorro.md",
+        "fuente_tipografica": os.path.basename(a.fuente) if a.fuente else "estilos.css (Source Serif 4 y Source Sans 3)",
         "supuestos": sup,
         "normas": redondear(resultados),
         "canasta": {
