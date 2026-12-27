@@ -156,3 +156,40 @@ class PruebaSeccionNumerada(unittest.TestCase):
         raiz = armar("Art. 10. Son incapaces:", "1. Los dementes", "2. Los impúberes",
                      "Art. 11. Texto.")
         self.assertEqual([p["rotulo"] for p in raiz], ["Art. 10", "Art. 11"])
+
+
+class PruebaCodigoPenal(unittest.TestCase):
+    """Formas que aparecieron con el PDF del Código Penal (1984)."""
+
+    def test_rotulos_en_mayusculas_y_sin_espacio(self):
+        raiz = armar("§ I.", "De los delitos.", "ARTÍCULO 1.", "Es delito...", "ART. 2.", "Las acciones...",
+                     "ART.72.", "Cuando el delito...", "Art 318.", "El que pusiere...", "ART 485.", "Serán castigados...")
+        self.assertEqual([p["rotulo"] for p in raiz[0]["partes"]],
+                         ["ARTÍCULO 1", "ART. 2", "ART.72", "Art 318", "ART 485"])
+
+    def test_subtitulo_en_mayusculas_con_punto(self):
+        raiz = armar("§ 5.", "De las penas.", "ART. 26.", "La duración...",
+                     "PENAS QUE LLEVAN CONSIGO OTRAS ACCESORIAS.", "ART. 27.", "Las penas de presidio...",
+                     "INCISO SUPRIMIDO.", "ART. 28.", "Las penas...")
+        par = raiz[0]
+        self.assertEqual([p["rotulo"] for p in par["partes"]],
+                         ["ART. 26", "PENAS QUE LLEVAN CONSIGO OTRAS ACCESORIAS."])
+        sub = par["partes"][1]
+        self.assertEqual([p["rotulo"] for p in sub["partes"]], ["ART. 27", "ART. 28"])
+        self.assertEqual(sub["partes"][0]["parrafos"], ["Las penas de presidio...", "INCISO SUPRIMIDO."])
+
+    def test_titulo_con_cero_por_o(self):
+        # el PDF dice «CUART0» con cero: se reconoce, pero el rótulo queda como viene
+        raiz = armar("TÍTULO TERCERO.", "DE LAS PENAS.", "ART. 89.", "Texto.",
+                     "TÍTULO CUART0.", "DE LAS PENAS EN QUE INCURREN LOS QUE QUEBRANTAN LAS SENTENCIAS.",
+                     "ART. 90.", "Texto.")
+        self.assertEqual([(p["tipo"], p["rotulo"]) for p in raiz],
+                         [("titulo", "TÍTULO TERCERO."), ("titulo", "TÍTULO CUART0.")])
+
+    def test_seccion_numerada_bis(self):
+        raiz = armar("§ 1.", "De los delitos.", "ART. 268 bis.", "El que diere falsa alarma...",
+                     "1 bis. Atentados y amenazas contra fiscales del Ministerio\nPúblico y defensores penales públicos",
+                     "ART. 268 ter.-", "El que atentare...")
+        self.assertEqual([(p["tipo"], p["rotulo"]) for p in raiz][-1],
+                         ("parrafo", "1 bis. Atentados y amenazas contra fiscales del Ministerio Público y defensores penales públicos"))
+        self.assertEqual([p["rotulo"] for p in raiz[-1]["partes"]], ["ART. 268 ter"])
